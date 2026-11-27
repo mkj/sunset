@@ -60,8 +60,12 @@ pub const MAX_PATH_LEN: usize = 4096; // Linux glibc PATH_MAX is typically 4096 
 /// Read/write packet payloads are not included in this size, they
 /// are handled independently.
 ///
+/// It includes the packet header (length, type and request id), since
+/// the whole packet is buffered.
+///
 /// At this moment in time, the longest request is `SSH_FXP_OPEN`.
-pub const MAX_REQUEST_LEN: usize = 4 + MAX_PATH_LEN // Filename string
+pub const MAX_REQUEST_LEN: usize = SFTP_MINIMUM_PACKET_LEN // length, type, request id
+                                + 4 + MAX_PATH_LEN // Filename string
                                 + 4 // PFlags (u32)
                                 + 32; // Attrs (Max 32Bytes not counting extensions)
 
