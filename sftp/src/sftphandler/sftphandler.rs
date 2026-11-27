@@ -741,8 +741,8 @@ mod tests {
 
     use super::*;
     use crate::proto::SftpNum::{
-        SSH_FXP_INIT, SSH_FXP_REALPATH, SSH_FXP_STATUS, SSH_FXP_VERSION,
-        SSH_FXP_WRITE,
+        SSH_FXP_HANDLE, SSH_FXP_INIT, SSH_FXP_OPEN, SSH_FXP_REALPATH,
+        SSH_FXP_STATUS, SSH_FXP_VERSION, SSH_FXP_WRITE,
     };
     use crate::proto::{NameEntry, PFlags, SftpNum};
     use crate::sftphandler::MockWriter;
@@ -887,6 +887,25 @@ mod tests {
         async fn realpath(&mut self, _: &str) -> SftpOpResult<NameEntry<'_>> {
             Err(StatusCode::SSH_FX_NO_SUCH_FILE)
         }
+    }
+
+    #[test]
+    fn open_with_longest_path_and_all_attributes() {
+        let path = "p".repeat(crate::proto::MAX_PATH_LEN);
+        let mut b = 1u32.to_be_bytes().to_vec();
+        b.extend(string(path.as_bytes()));
+        b.extend(1u32.to_be_bytes()); // read
+        // SIZE | UIDGID | PERMISSIONS | ACMODTIME: the largest Attrs.
+        b.extend((0x1u32 | 0x2 | 0x4 | 0x8).to_be_bytes());
+        b.extend(1234u64.to_be_bytes());
+        for v in [0u32, 0, 0o100644, 1, 2] {
+            b.extend(v.to_be_bytes());
+        }
+        let mut input = init();
+        input.extend(packet(SSH_FXP_OPEN, &b));
+
+        let r = run(&mut FailingWrites, input);
+        assert_eq!(r, [(SSH_FXP_VERSION, 0, 0), (SSH_FXP_HANDLE, 1, 0)]);
     }
 
     #[test]
