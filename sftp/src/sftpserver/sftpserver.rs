@@ -375,4 +375,81 @@ pub trait SftpServer {
             Err(StatusCode::SSH_FX_OP_UNSUPPORTED)
         }
     }
+
+    /// Removes a file (`SSH_FXP_REMOVE`).
+    ///
+    /// Must not remove directories. Implementations must validate the path
+    /// against any filesystem boundary and check authorization.
+    fn remove(
+        &mut self,
+        file_path: &str,
+    ) -> impl core::future::Future<Output = SftpOpResult<()>> {
+        async move {
+            log::warn!(
+                "SftpServer Remove operation not defined: file_path = {:?}",
+                file_path
+            );
+            Err(StatusCode::SSH_FX_OP_UNSUPPORTED)
+        }
+    }
+
+    /// Renames a file or directory (`SSH_FXP_RENAME`).
+    ///
+    /// SFTP v3 requires an error if `new_path` already exists. Implementations
+    /// must prevent overwriting, including if the destination is created
+    /// concurrently, validate both paths against any filesystem boundary,
+    /// and check authorization.
+    fn rename(
+        &mut self,
+        old_path: &str,
+        new_path: &str,
+    ) -> impl core::future::Future<Output = SftpOpResult<()>> {
+        async move {
+            log::warn!(
+                "SftpServer Rename operation not defined: {:?} -> {:?}",
+                old_path,
+                new_path
+            );
+            Err(StatusCode::SSH_FX_OP_UNSUPPORTED)
+        }
+    }
+
+    /// Creates a directory (`SSH_FXP_MKDIR`).
+    ///
+    /// Must fail if the path already exists. `attrs` specifies initial
+    /// attributes; absent fields use the server's defaults. Implementations
+    /// must validate the path against any filesystem boundary, check
+    /// authorization, and reject unsupported or invalid attributes.
+    #[allow(unused_variables)]
+    fn mkdir(
+        &mut self,
+        dir_path: &str,
+        attrs: &Attrs,
+    ) -> impl core::future::Future<Output = SftpOpResult<()>> {
+        async move {
+            log::warn!(
+                "SftpServer MkDir operation not defined: dir_path = {:?}",
+                dir_path
+            );
+            Err(StatusCode::SSH_FX_OP_UNSUPPORTED)
+        }
+    }
+
+    /// Removes a directory (`SSH_FXP_RMDIR`).
+    ///
+    /// Must fail if the path is not an existing, empty directory.
+    /// Implementations must validate the path against any filesystem boundary
+    /// and check authorization.
+    fn rmdir(
+        &mut self,
+        dir_path: &str,
+    ) -> impl core::future::Future<Output = SftpOpResult<()>> {
+        async move {
+            log::warn!(
+                "SftpServer RmDir operation not defined: dir_path = {:?}",
+                dir_path
+            );
+            Err(StatusCode::SSH_FX_OP_UNSUPPORTED)
+        }
+    }
 }

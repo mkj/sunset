@@ -68,17 +68,37 @@ pub const MAX_PATH_LEN: usize = cfg_select! {
 /// It includes the packet header (length, type and request id), since
 /// the whole packet is buffered.
 ///
-/// At this moment in time, the longest request is `SSH_FXP_OPEN`.
-pub const MAX_REQUEST_LEN: usize = SFTP_MINIMUM_PACKET_LEN // length, type, request id
-                                + 4 + MAX_PATH_LEN // Filename string
-                                + 4 // PFlags (u32)
-                                + 32; // Attrs (Max 32Bytes not counting extensions)
+/// The longest request is `SSH_FXP_RENAME`, containing two paths.
+pub const MAX_REQUEST_LEN: usize = SFTP_MINIMUM_PACKET_LEN + 2 * (4 + MAX_PATH_LEN);
 
-/// Considering the definition in [Section 7](https://datatracker.ietf.org/doc/html/draft-ietf-secsh-filexfer-02#section-7)
-/// for `SSH_FXP_READDIR`
+/// Maximum encoded size of [`Attrs`].
 ///
-/// (4 + 256) bytes for filename, (4 + 0) bytes for empty long filename and 72 bytes for the attributes ( 32/4*7 + 64/4 * 1 = 72)
-pub const MAX_NAME_ENTRY_SIZE: usize = 4 + MAX_PATH_LEN + 4 + 72;
+/// flags (4), size (8), uid (4), gid (4), permissions (4), atime (4), mtime (4).
+/// Extended attributes are not encoded yet, so they don't count here.
+///
+/// See [File Attributes](https://datatracker.ietf.org/doc/html/draft-ietf-secsh-filexfer-02#section-5)
+pub const MAX_ATTRS_LEN: usize = 4 + 8 + 4 + 4 + 4 + 4 + 4;
+
+/// Maximum encoded size of a single [`NameEntry`].
+///
+/// filename (4 + [`MAX_PATH_LEN`]), longname (4, assumed empty) and
+/// attributes ([`MAX_ATTRS_LEN`]).
+///
+/// See `SSH_FXP_NAME` in [Section 7](https://datatracker.ietf.org/doc/html/draft-ietf-secsh-filexfer-02#section-7)
+pub const MAX_NAME_ENTRY_SIZE: usize = 4 + MAX_PATH_LEN + 4 + MAX_ATTRS_LEN;
+
+/// Buffer size needed to encode any single response chunk.
+///
+/// Responses are encoded into the output buffer one piece at a time:
+/// either a complete small packet (status, handle, attrs, version), a
+/// packet header (data, name), or a single directory entry. Read data
+/// and directory listings are streamed, never buffered whole.
+///
+/// The largest piece is a [`NameEntry`], since it contains a full path.
+/// [`SftpSink`](crate::sftpsink::SftpSink) always reserves
+/// [`SFTP_FIELD_LEN_LENGTH`] bytes for a length prefix at the start of the
+/// buffer, so that is included too.
+pub const MAX_RESPONSE_LEN: usize = SFTP_FIELD_LEN_LENGTH + MAX_NAME_ENTRY_SIZE;
 
 // TODO is utf8 enough, or does this need to be an opaque binstring?
 /// See [SSH_FXP_NAME in Responses from the Server to the Client](https://datatracker.ietf.org/doc/html/draft-ietf-secsh-filexfer-02#section-7)
@@ -295,6 +315,38 @@ pub struct FSetStat<'a> {
     pub handle: OpaqueHandle<'a>,
     /// The attributes to apply. Only the fields that are present change.
     pub attrs: Attrs,
+}
+
+/// Used for `ssh_fxp_remove` [requests](https://datatracker.ietf.org/doc/html/draft-ietf-secsh-filexfer-02#section-6.5).
+#[derive(Debug, SSHEncode, SSHDecode)]
+pub struct Remove<'a> {
+    /// The path of the file to be removed
+    pub file_path: TextString<'a>,
+}
+
+/// Used for `ssh_fxp_rename` [requests](https://datatracker.ietf.org/doc/html/draft-ietf-secsh-filexfer-02#section-6.5).
+#[derive(Debug, SSHEncode, SSHDecode)]
+pub struct Rename<'a> {
+    /// The existing path
+    pub old_path: TextString<'a>,
+    /// The new path
+    pub new_path: TextString<'a>,
+}
+
+/// Used for `ssh_fxp_mkdir` [requests](https://datatracker.ietf.org/doc/html/draft-ietf-secsh-filexfer-02#section-6.6).
+#[derive(Debug, SSHEncode, SSHDecode)]
+pub struct MkDir<'a> {
+    /// The path of the directory to be created
+    pub dir_path: TextString<'a>,
+    /// Initial attributes for the directory
+    pub attrs: Attrs,
+}
+
+/// Used for `ssh_fxp_rmdir` [requests](https://datatracker.ietf.org/doc/html/draft-ietf-secsh-filexfer-02#section-6.6).
+#[derive(Debug, SSHEncode, SSHDecode)]
+pub struct RmDir<'a> {
+    /// The path of the directory to be removed
+    pub dir_path: TextString<'a>,
 }
 
 // ============================= Responses =============================
@@ -955,8 +1007,12 @@ sftpmessages! [
             (10, FSetStat, FSetStat<'a>, "ssh_fxp_fsetstat"),
             (11, OpenDir, OpenDir<'a>, "ssh_fxp_opendir"),
             (12, ReadDir, ReadDir<'a>, "ssh_fxp_readdir"),
+            (13, Remove, Remove<'a>, "ssh_fxp_remove"),
+            (14, MkDir, MkDir<'a>, "ssh_fxp_mkdir"),
+            (15, RmDir, RmDir<'a>, "ssh_fxp_rmdir"),
             (16, PathInfo, PathInfo<'a>, "ssh_fxp_realpath"),
             (17, Stat, Stat<'a>, "ssh_fxp_stat"),
+            (18, Rename, Rename<'a>, "ssh_fxp_rename"),
             // When adding requests, review MAX_REQUEST_LEN in order to adjust its value
         },
 
@@ -1058,6 +1114,47 @@ mod proto_tests {
         let (a_r, l_r) = sshwire::read_ssh::<Attrs>(&sl, None).unwrap();
         assert_eq!(attr_read_only, a_r);
         assert_eq!(len, l_r);
+    }
+
+    fn full_attrs() -> Attrs {
+        Attrs {
+            size: Some(u64::MAX),
+            uid: Some(1),
+            gid: Some(2),
+            permissions: Some(0o777),
+            atime: Some(3),
+            mtime: Some(4),
+            ext_count: None,
+        }
+    }
+
+    #[test]
+    fn max_attrs_len_matches_encoding() {
+        let mut buff = [0u8; MAX_RESPONSE_LEN];
+        let mut sink = SftpSink::new(&mut buff);
+        full_attrs().enc(&mut sink).unwrap();
+        assert_eq!(sink.payload_len(), MAX_ATTRS_LEN);
+    }
+
+    #[test]
+    fn longest_name_entry_fits_response_buffer() {
+        let path = "a".repeat(MAX_PATH_LEN);
+        let entry = NameEntry {
+            filename: Filename::from(path.as_str()),
+            _longname: Filename::from(""),
+            attrs: full_attrs(),
+        };
+
+        let mut buff = [0u8; MAX_RESPONSE_LEN];
+        let mut sink = SftpSink::new(&mut buff);
+        entry.enc(&mut sink).unwrap();
+        assert_eq!(sink.payload_len(), MAX_NAME_ENTRY_SIZE);
+
+        let sl = sink.payload_slice();
+        let (decoded, l) = sshwire::read_ssh::<NameEntry>(sl, None).unwrap();
+        assert_eq!(l, MAX_NAME_ENTRY_SIZE);
+        assert_eq!(decoded.filename.as_str().unwrap(), path);
+        assert_eq!(decoded.attrs, full_attrs());
     }
 
     #[test]

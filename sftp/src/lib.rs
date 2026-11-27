@@ -35,10 +35,10 @@
 //!
 //! ## Minimal features for convenient usability
 //!
-//! - [ ] [Removing files](https://datatracker.ietf.org/doc/html/draft-ietf-secsh-filexfer-02#section-6.5)
-//! - [ ] [Renaming files](https://datatracker.ietf.org/doc/html/draft-ietf-secsh-filexfer-02#section-6.5)
-//! - [ ] [Creating directories](https://datatracker.ietf.org/doc/html/draft-ietf-secsh-filexfer-02#section-6.6)
-//! - [ ] [Removing directories](https://datatracker.ietf.org/doc/html/draft-ietf-secsh-filexfer-02#section-6.6)
+//! - [x] [Removing files](https://datatracker.ietf.org/doc/html/draft-ietf-secsh-filexfer-02#section-6.5)
+//! - [x] [Renaming files](https://datatracker.ietf.org/doc/html/draft-ietf-secsh-filexfer-02#section-6.5)
+//! - [x] [Creating directories](https://datatracker.ietf.org/doc/html/draft-ietf-secsh-filexfer-02#section-6.6)
+//! - [x] [Removing directories](https://datatracker.ietf.org/doc/html/draft-ietf-secsh-filexfer-02#section-6.6)
 //!
 //! ## Extended features
 //!
@@ -92,6 +92,7 @@ pub mod server {
     pub use sunset::sshwire::SSHEncode;
 
     pub use crate::proto::MAX_REQUEST_LEN;
+    pub use crate::proto::MAX_RESPONSE_LEN;
 }
 
 /// SFTP Protocol types and structures
@@ -107,6 +108,7 @@ pub mod protocol {
     pub use crate::proto::StatusCode;
     /// Constants that might be useful for SFTP developers
     pub mod constants {
+        pub use crate::proto::MAX_ATTRS_LEN;
         pub use crate::proto::MAX_NAME_ENTRY_SIZE;
         pub use crate::proto::MAX_PATH_LEN;
     }
