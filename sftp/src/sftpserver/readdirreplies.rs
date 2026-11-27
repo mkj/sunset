@@ -318,7 +318,7 @@ mod enforcing_process_tests {
 pub mod helpers {
     use crate::{
         error::SftpResult,
-        proto::{MAX_NAME_ENTRY_SIZE, NameEntry},
+        proto::{MAX_RESPONSE_LEN, NameEntry},
         sftpsink::SftpSink,
     };
 
@@ -330,7 +330,7 @@ pub mod helpers {
     /// Use this function to calculate the total length of a collection
     /// of `NameEntry`s in order to send a correct response Name header
     pub fn get_name_entry_len(name_entry: &NameEntry<'_>) -> SftpResult<u32> {
-        let mut buf = [0u8; MAX_NAME_ENTRY_SIZE];
+        let mut buf = [0u8; MAX_RESPONSE_LEN];
         let mut temp_sink = SftpSink::new(&mut buf);
         name_entry.enc(&mut temp_sink)?;
         Ok(temp_sink.payload_len() as u32)

@@ -8,7 +8,7 @@ use sunset_sftp::embedded_io_async;
 use sunset_sftp::{
     error::SftpError,
     protocol::{
-        Attrs, Filename, NameEntry, StatusCode, constants::MAX_NAME_ENTRY_SIZE,
+        Attrs, Filename, NameEntry, StatusCode, constants::MAX_RESPONSE_LEN,
     },
     server::{DirReadDataReply, DirReadReplyFinished, SftpOpResult, SftpSink},
 };
@@ -51,7 +51,7 @@ impl DirEntriesCollection {
                     attrs: Self::get_attrs_or_empty(entry.metadata()),
                 };
 
-                let mut buffer = [0u8; MAX_NAME_ENTRY_SIZE];
+                let mut buffer = [0u8; MAX_RESPONSE_LEN];
                 let mut sftp_sink = SftpSink::new(&mut buffer);
                 name_entry.enc(&mut sftp_sink).ok()?;
                 encoded_length += u32::try_from(sftp_sink.payload_len())

@@ -5,7 +5,8 @@ use core::task::{Poll, Waker};
 use crate::error::SftpError;
 use crate::proto::{
     self, FSetStat, InitVersionClient, InitVersionLowest, LStat, MAX_REQUEST_LEN,
-    ReqId, SFTP_VERSION, SetStat, SftpPacket, Stat, StatusCode,
+    MAX_RESPONSE_LEN, MkDir, Remove, Rename, ReqId, RmDir, SFTP_VERSION, SetStat,
+    SftpPacket, Stat, StatusCode,
 };
 use crate::server::DirReadHeaderReply;
 use crate::sftperror::SftpResult;
@@ -94,17 +95,17 @@ pub struct SftpServerHandler<const REQ_BUF: usize, const RESP_BUF: usize> {
     out_buf: [u8; RESP_BUF],
 }
 
-// TODO is MAX_REQUEST_LEN appropriate for responses?
-impl SftpServerHandler<MAX_REQUEST_LEN, MAX_REQUEST_LEN> {
+impl SftpServerHandler<MAX_REQUEST_LEN, MAX_RESPONSE_LEN> {
     /// Create a new `SftpServerHandler` with default buffers.
     ///
-    /// Both request and response buffers will be sized as [`MAX_REQUEST_LEN`].
+    /// The request buffer is sized as [`MAX_REQUEST_LEN`] and the response
+    /// buffer as [`MAX_RESPONSE_LEN`].
     pub const fn new_default_buffers() -> Self {
         Self::new()
     }
 }
 
-impl Default for SftpServerHandler<MAX_REQUEST_LEN, MAX_REQUEST_LEN> {
+impl Default for SftpServerHandler<MAX_REQUEST_LEN, MAX_RESPONSE_LEN> {
     /// Calls [`SftpServerHandler::new_default_buffers`].
     fn default() -> Self {
         Self::new_default_buffers()
@@ -376,6 +377,38 @@ where
                         self.file_server.fsetstatdir(h, &attrs).await
                     }
                     Err(e) => Err(e),
+                };
+                let code = res.err().unwrap_or(StatusCode::SSH_FX_OK);
+                output_producer.send_status(req_id, code, "").await?;
+            }
+            SftpPacket::Remove(req_id, Remove { file_path }) => {
+                let res = match file_path.to_str() {
+                    Ok(path) => self.file_server.remove(path).await,
+                    Err(_) => Err(StatusCode::SSH_FX_BAD_MESSAGE),
+                };
+                let code = res.err().unwrap_or(StatusCode::SSH_FX_OK);
+                output_producer.send_status(req_id, code, "").await?;
+            }
+            SftpPacket::Rename(req_id, Rename { old_path, new_path }) => {
+                let res = match (old_path.to_str(), new_path.to_str()) {
+                    (Ok(old), Ok(new)) => self.file_server.rename(old, new).await,
+                    _ => Err(StatusCode::SSH_FX_BAD_MESSAGE),
+                };
+                let code = res.err().unwrap_or(StatusCode::SSH_FX_OK);
+                output_producer.send_status(req_id, code, "").await?;
+            }
+            SftpPacket::MkDir(req_id, MkDir { dir_path, attrs }) => {
+                let res = match dir_path.to_str() {
+                    Ok(path) => self.file_server.mkdir(path, &attrs).await,
+                    Err(_) => Err(StatusCode::SSH_FX_BAD_MESSAGE),
+                };
+                let code = res.err().unwrap_or(StatusCode::SSH_FX_OK);
+                output_producer.send_status(req_id, code, "").await?;
+            }
+            SftpPacket::RmDir(req_id, RmDir { dir_path }) => {
+                let res = match dir_path.to_str() {
+                    Ok(path) => self.file_server.rmdir(path).await,
+                    Err(_) => Err(StatusCode::SSH_FX_BAD_MESSAGE),
                 };
                 let code = res.err().unwrap_or(StatusCode::SSH_FX_OK);
                 output_producer.send_status(req_id, code, "").await?;
@@ -741,8 +774,9 @@ mod tests {
 
     use super::*;
     use crate::proto::SftpNum::{
-        SSH_FXP_HANDLE, SSH_FXP_INIT, SSH_FXP_OPEN, SSH_FXP_REALPATH,
-        SSH_FXP_STATUS, SSH_FXP_VERSION, SSH_FXP_WRITE,
+        SSH_FXP_HANDLE, SSH_FXP_INIT, SSH_FXP_MKDIR, SSH_FXP_OPEN, SSH_FXP_REALPATH,
+        SSH_FXP_REMOVE, SSH_FXP_RENAME, SSH_FXP_RMDIR, SSH_FXP_STATUS,
+        SSH_FXP_VERSION, SSH_FXP_WRITE,
     };
     use crate::proto::{NameEntry, PFlags, SftpNum};
     use crate::sftphandler::MockWriter;
@@ -953,6 +987,160 @@ mod tests {
         );
     }
 
+    #[derive(Default)]
+    struct FileOps {
+        calls: Vec<std::string::String>,
+    }
+
+    impl SftpServer for FileOps {
+        async fn open(&mut self, _: &str, _: &PFlags) -> SftpOpResult<FileHandle> {
+            unreachable!()
+        }
+
+        async fn remove(&mut self, path: &str) -> SftpOpResult<()> {
+            self.calls.push(std::format!("remove {path}"));
+            Ok(())
+        }
+
+        async fn rename(&mut self, old: &str, new: &str) -> SftpOpResult<()> {
+            self.calls.push(std::format!("rename {old} {new}"));
+            if new == "/exists" { Err(StatusCode::SSH_FX_FAILURE) } else { Ok(()) }
+        }
+
+        async fn mkdir(
+            &mut self,
+            path: &str,
+            attrs: &proto::Attrs,
+        ) -> SftpOpResult<()> {
+            assert_eq!(
+                attrs,
+                &proto::Attrs { permissions: Some(0o755), ..Default::default() }
+            );
+            self.calls.push(std::format!("mkdir {path}"));
+            Ok(())
+        }
+
+        async fn rmdir(&mut self, path: &str) -> SftpOpResult<()> {
+            self.calls.push(std::format!("rmdir {path}"));
+            Ok(())
+        }
+    }
+
+    fn file_op(ty: SftpNum, id: u32, fields: &[&[u8]]) -> Vec<u8> {
+        let mut body = id.to_be_bytes().to_vec();
+        for field in fields {
+            body.extend_from_slice(field);
+        }
+        packet(ty, &body)
+    }
+
+    #[test]
+    fn remove_rename_mkdir_rmdir() {
+        let old = "a".repeat(proto::MAX_PATH_LEN);
+        let new = "b".repeat(proto::MAX_PATH_LEN);
+        let perms = [0, 0, 0, 4, 0, 0, 1, 0xed]; // 0755
+        let rename = file_op(
+            SSH_FXP_RENAME,
+            2,
+            &[&string(old.as_bytes()), &string(new.as_bytes())],
+        );
+        assert_eq!(rename.len(), MAX_REQUEST_LEN);
+
+        let mut input = init();
+        input.extend(file_op(SSH_FXP_REMOVE, 1, &[&string(b"/f")]));
+        input.extend(rename);
+        input.extend(file_op(SSH_FXP_MKDIR, 3, &[&string(b"/d"), &perms]));
+        input.extend(file_op(SSH_FXP_RMDIR, 4, &[&string(b"/d")]));
+        input.extend(file_op(
+            SSH_FXP_RENAME,
+            5,
+            &[&string(b"/f"), &string(b"/exists")],
+        ));
+        input.extend(file_op(SSH_FXP_REMOVE, 6, &[&string(b"/other")]));
+
+        let mut server = FileOps::default();
+        let r = run(&mut server, input);
+        let ok = u32::from(&StatusCode::SSH_FX_OK);
+        let failure = u32::from(&StatusCode::SSH_FX_FAILURE);
+        assert_eq!(
+            r,
+            [
+                (SSH_FXP_VERSION, 0, 0),
+                (SSH_FXP_STATUS, 1, ok),
+                (SSH_FXP_STATUS, 2, ok),
+                (SSH_FXP_STATUS, 3, ok),
+                (SSH_FXP_STATUS, 4, ok),
+                (SSH_FXP_STATUS, 5, failure),
+                (SSH_FXP_STATUS, 6, ok),
+            ]
+        );
+        assert_eq!(
+            server.calls,
+            [
+                std::string::String::from("remove /f"),
+                std::format!("rename {old} {new}"),
+                "mkdir /d".into(),
+                "rmdir /d".into(),
+                "rename /f /exists".into(),
+                "remove /other".into(),
+            ]
+        );
+    }
+
+    #[test]
+    fn file_ops_with_invalid_utf8_do_not_stop_session() {
+        let bad = string(&[0xff]);
+        let good = string(b"/f");
+        let mut input = init();
+        input.extend(file_op(SSH_FXP_REMOVE, 1, &[&bad]));
+        input.extend(file_op(SSH_FXP_RENAME, 2, &[&bad, &good]));
+        input.extend(file_op(SSH_FXP_RENAME, 3, &[&good, &bad]));
+        input.extend(file_op(SSH_FXP_MKDIR, 4, &[&bad, &[0; 4]]));
+        input.extend(file_op(SSH_FXP_RMDIR, 5, &[&bad]));
+        input.extend(file_op(SSH_FXP_REMOVE, 6, &[&good]));
+
+        let mut server = FileOps::default();
+        let r = run(&mut server, input);
+        let bad_message = u32::from(&StatusCode::SSH_FX_BAD_MESSAGE);
+        let ok = u32::from(&StatusCode::SSH_FX_OK);
+        assert_eq!(
+            r,
+            [
+                (SSH_FXP_VERSION, 0, 0),
+                (SSH_FXP_STATUS, 1, bad_message),
+                (SSH_FXP_STATUS, 2, bad_message),
+                (SSH_FXP_STATUS, 3, bad_message),
+                (SSH_FXP_STATUS, 4, bad_message),
+                (SSH_FXP_STATUS, 5, bad_message),
+                (SSH_FXP_STATUS, 6, ok),
+            ]
+        );
+        assert_eq!(server.calls, ["remove /f"]);
+    }
+
+    #[test]
+    fn file_ops_default_to_unsupported() {
+        let mut input = init();
+        let path = string(b"/f");
+        input.extend(file_op(SSH_FXP_REMOVE, 1, &[&path]));
+        input.extend(file_op(SSH_FXP_RENAME, 2, &[&path, &string(b"/g")]));
+        input.extend(file_op(SSH_FXP_MKDIR, 3, &[&path, &[0; 4]]));
+        input.extend(file_op(SSH_FXP_RMDIR, 4, &[&path]));
+
+        let r = run(&mut Refusing, input);
+        let unsupported = u32::from(&StatusCode::SSH_FX_OP_UNSUPPORTED);
+        assert_eq!(
+            r,
+            [
+                (SSH_FXP_VERSION, 0, 0),
+                (SSH_FXP_STATUS, 1, unsupported),
+                (SSH_FXP_STATUS, 2, unsupported),
+                (SSH_FXP_STATUS, 3, unsupported),
+                (SSH_FXP_STATUS, 4, unsupported),
+            ]
+        );
+    }
+
     /// Returns specific errors for SFTP requests.
     struct Refusing;
 
@@ -1102,7 +1290,7 @@ mod attribute_tests {
         let queue = SFTPBBQueue::<INPUT_BUF>::new();
         let mut handler = Handler::new(server);
         let mut in_buf = [0; MAX_REQUEST_LEN];
-        let mut out_buf = [0; MAX_REQUEST_LEN];
+        let mut out_buf = [0; MAX_RESPONSE_LEN];
         let mut writer = MockWriter::new();
         let mut output = SftpOutputProducer::new(&mut writer, &mut out_buf);
 
