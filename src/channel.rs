@@ -118,6 +118,11 @@ impl Channels {
         self.get_mut(num)?.send_close(s)
     }
 
+    /// Send EOF if not sent yet. The channel stays open for reading.
+    pub fn send_eof(&mut self, num: ChanNum, s: &mut TrafSend) -> Result<()> {
+        self.get_mut(num)?.send_eof(s)
+    }
+
     fn remove_any(&mut self, num: ChanNum) -> Result<()> {
         trace!("remove_any channel {}", num);
         self.ch[num.0 as usize] = None;
@@ -505,7 +510,7 @@ impl Channels {
             }
             Packet::ChannelEof(p) => {
                 let ch = self.get_mut(ChanNum(p.num))?;
-                ch.handle_eof(s, is_client)?;
+                ch.handle_eof(is_client);
             }
             Packet::ChannelClose(p) => {
                 let is_client = self.is_client;
@@ -1042,22 +1047,16 @@ impl Channel {
         }
     }
 
-    fn handle_eof(&mut self, s: &mut TrafSend, is_client: bool) -> Result<()> {
-        //TODO: check existing state?
-        if !self.sent_eof {
-            s.send(packets::ChannelEof { num: self.send_num()? })?;
-            self.sent_eof = true;
-        }
+    fn handle_eof(&mut self, is_client: bool) {
+        // EOF only ends the peer's sending direction (RFC 4254 5.3).
+
+        self.state = ChanState::RecvEof;
 
         // Wake readers on EOF
         self.wake_read(ChanData::Normal, is_client);
         if is_client {
             self.wake_read(ChanData::Stderr, is_client);
         }
-
-        self.state = ChanState::RecvEof;
-        // todo!();
-        Ok(())
     }
 
     fn handle_close(&mut self, s: &mut TrafSend, is_client: bool) -> Result<()> {
@@ -1090,14 +1089,28 @@ impl Channel {
         matches!(self.state, ChanState::RecvClose)
     }
 
-    // None on close
+    // None after EOF or close was sent
     fn send_allowed(&self) -> Option<usize> {
-        if self.sent_close {
+        if self.sent_eof || self.sent_close {
             return None;
         }
         let r = self.send.as_ref().map(|s| usize::min(s.window, s.max_packet));
         trace!("send_allowed {r:?}");
         r
+    }
+
+    /// Send EOF if required.
+    fn send_eof(&mut self, s: &mut TrafSend) -> Result<()> {
+        if self.sent_eof || self.sent_close {
+            return Ok(());
+        }
+        let Ok(num) = self.send_num() else {
+            // not open yet
+            return Ok(());
+        };
+        s.send(packets::ChannelEof { num })?;
+        self.sent_eof = true;
+        Ok(())
     }
 
     /// Send EOF and Close if required.
@@ -1110,10 +1123,7 @@ impl Channel {
             return Ok(());
         };
 
-        if !self.sent_eof {
-            s.send(packets::ChannelEof { num })?;
-            self.sent_eof = true;
-        }
+        self.send_eof(s)?;
         s.send(packets::ChannelClose { num })?;
         self.sent_close = true;
         Ok(())

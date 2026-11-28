@@ -507,6 +507,8 @@ pub(crate) trait ChanCore: MaybeSend {
         buf: &[u8],
     ) -> Poll<Result<usize>>;
 
+    fn poll_send_eof(&self, cx: &mut Context, num: ChanNum) -> Poll<Result<()>>;
+
     // Client only
     fn poll_term_window_change(
         &self,
@@ -669,6 +671,27 @@ impl<'a, CS: CliServ> ChanCore for AsyncSunset<'a, CS> {
         };
         let (runner, h) = inner.fetch(num)?;
         Poll::Ready(runner.term_window_change(h, winch))
+    }
+
+    fn poll_send_eof(&self, cx: &mut Context, num: ChanNum) -> Poll<Result<()>> {
+        // Attempt to lock .inner
+        let i = self.inner.lock();
+        let i = pin!(i);
+        let Ready(mut inner) = i.poll(cx) else {
+            return Pending;
+        };
+        let (runner, h) = inner.fetch(num)?;
+        match runner.channel_send_eof(h) {
+            Err(sunset::Error::BusySend { .. }) => {
+                // Shares the normal write waker, like poll_close_channel().
+                runner.set_channel_write_waker(h, Normal, cx.waker());
+                Poll::Pending
+            }
+            r => {
+                self.wake_progress();
+                Poll::Ready(r)
+            }
+        }
     }
 
     fn poll_close_channel(

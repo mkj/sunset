@@ -56,6 +56,10 @@ impl ChanIO<'_> {
         poll_fn(|cx| self.sunset.poll_term_window_change(cx, self.num, &winch)).await
     }
 
+    pub async fn send_eof(&self) -> Result<()> {
+        poll_fn(|cx| self.sunset.poll_send_eof(cx, self.num)).await
+    }
+
     pub async fn close_channel(&self) -> Result<()> {
         poll_fn(|cx| self.sunset.poll_close_channel(cx, self.num)).await
     }
@@ -200,6 +204,18 @@ impl<'g> ChanOut<'g> {
         self.0.term_window_change(winch).await
     }
 
+    /// Send EOF, leaving the channel open for reading.
+    ///
+    /// Further non-empty writes (including stderr) fail with
+    /// `sunset::Error::ChannelEOF`.
+    /// Repeated calls have no effect.
+    ///
+    /// Do not overlap with writes or channel-control operations on the
+    /// same channel, as this shares the normal write waker.
+    pub async fn send_eof(&self) -> Result<()> {
+        self.0.send_eof().await
+    }
+
     /// Close the channel.
     ///
     /// Sends EOF and Close, further writes will fail.
@@ -275,6 +291,18 @@ impl<'g> ChanInOut<'g> {
         winch: sunset::packets::WinChange,
     ) -> Result<()> {
         self.0.term_window_change(winch).await
+    }
+
+    /// Send EOF, leaving the channel open for reading.
+    ///
+    /// Further non-empty writes (including stderr) fail with
+    /// `sunset::Error::ChannelEOF`.
+    /// Repeated calls have no effect.
+    ///
+    /// Do not overlap with writes or channel-control operations on the
+    /// same channel, as this shares the normal write waker.
+    pub async fn send_eof(&self) -> Result<()> {
+        self.0.send_eof().await
     }
 
     /// Close the channel.
