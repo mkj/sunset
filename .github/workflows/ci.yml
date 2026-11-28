@@ -25,7 +25,7 @@ jobs:
           path: |
             ~/.cargo/
             ~/.rustup/
-            testing/target
+            target/ci
           # Save a unique cache each time
           # (https://github.com/actions/cache/blob/main/tips-and-workarounds.md#update-a-cache)
           key: rust-cache1-${{ matrix.rust_version }}-${{ github.run_id }}
