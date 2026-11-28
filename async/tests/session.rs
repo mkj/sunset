@@ -81,7 +81,7 @@ async fn server_sessions_size_resize_exit_and_close() {
             let mut io = server.stdio(shell.recv().await.unwrap()).await.unwrap();
             let (cols, rows) = resized.recv().await.unwrap();
             io.write_all(format!("{cols}x{rows}").as_bytes()).await.unwrap();
-            io.exit_status(session as u32).await.unwrap();
+            io.send_exit_status(session as u32).await.unwrap();
             io.close_channel().await.unwrap();
         }
     };
