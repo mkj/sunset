@@ -340,7 +340,6 @@ pub trait SftpServer {
     /// validate that the handle refers to a currently open file, check
     /// authorization, and reject unsupported or invalid attribute changes.
     /// Changes should be made to the open file, not by reopening its path.
-    /// Directory handles are not supported by this operation.
     #[allow(unused_variables)]
     fn fsetstat(
         &mut self,
@@ -350,6 +349,27 @@ pub trait SftpServer {
         async move {
             log::warn!(
                 "SftpServer FSetStat operation not defined: handle = {:?}",
+                handle
+            );
+            Err(StatusCode::SSH_FX_OP_UNSUPPORTED)
+        }
+    }
+
+    /// Changes attributes of an open directory (`SSH_FXP_FSETSTAT`).
+    ///
+    /// Only fields present in `attrs` should be changed. Implementations must
+    /// validate that the handle refers to a currently open directory, check
+    /// authorization, and reject unsupported or invalid attribute changes.
+    /// Changes should be made to the open directory, not by reopening its path.
+    #[allow(unused_variables)]
+    fn fsetstatdir(
+        &mut self,
+        handle: DirHandle,
+        attrs: &Attrs,
+    ) -> impl core::future::Future<Output = SftpOpResult<()>> {
+        async move {
+            log::warn!(
+                "SftpServer FSetStatDir operation not defined: handle = {:?}",
                 handle
             );
             Err(StatusCode::SSH_FX_OP_UNSUPPORTED)
