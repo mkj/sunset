@@ -161,3 +161,44 @@ async fn close_channel_with_handle() {
     };
     run(&server, &client, shells, authed, opened, body).await;
 }
+
+/// EOF only ends the sending direction; a reply can still be received.
+#[tokio::test]
+async fn reply_after_peer_eof() {
+    let server = SSHServer::new_owned();
+    let client = SSHClient::new_owned();
+    let (shells, mut shell) = unbounded_channel();
+    let (authed, mut authed_rx) = unbounded_channel();
+    let (opened, mut opened_rx) = unbounded_channel();
+    let (ready, ready_rx) = tokio::sync::oneshot::channel();
+
+    let server_session = async {
+        let (mut io, mut ext) =
+            server.stdio_stderr(shell.recv().await.unwrap()).await.unwrap();
+        ready.send(()).unwrap();
+        assert_eq!(read_to_eof(&mut io).await, b"request");
+        io.write_all(b"reply").await.unwrap();
+        ext.send_eof().await.unwrap();
+        assert!(matches!(io.write(b"more").await, Err(sunset::Error::ChannelEOF)));
+        assert!(matches!(ext.write(b"more").await, Err(sunset::Error::ChannelEOF)));
+        // Dropping the handles still closes the channel.
+    };
+
+    let client_session = async {
+        authed_rx.recv().await.unwrap();
+        let (mut io, _ext) = client.open_session_nopty().await.unwrap();
+        opened_rx.recv().await.unwrap();
+        ready_rx.await.unwrap();
+        io.write_all(b"request").await.unwrap();
+        io.send_eof().await.unwrap();
+        io.send_eof().await.unwrap();
+        assert!(matches!(io.write(b"more").await, Err(sunset::Error::ChannelEOF)));
+        assert_eq!(read_to_eof(&mut io).await, b"reply");
+        io.until_closed().await.unwrap();
+    };
+
+    let body = async {
+        tokio::join!(server_session, client_session);
+    };
+    run(&server, &client, shells, authed, opened, body).await;
+}

@@ -505,7 +505,7 @@ impl<'a, CS: CliServ> Runner<'a, CS> {
 
     /// Send data from this application out the wire.
     ///
-    /// Returns `Ok(len)` consumed, `Err(Error::ChannelEof)` on EOF,
+    /// Returns `Ok(len)` consumed, `Err(Error::ChannelEOF)` on EOF,
     /// or other errors.
     pub fn write_channel(
         &mut self,
@@ -540,7 +540,7 @@ impl<'a, CS: CliServ> Runner<'a, CS> {
 
     /// Receive data coming from the wire into this application.
     ///
-    /// Returns `Ok(len)` received, `Err(Error::ChannelEof)` on EOF,
+    /// Returns `Ok(len)` received, `Err(Error::ChannelEOF)` on EOF,
     /// or other errors. Ok(0) indicates no data available, ie pending.
     /// TODO: EOF is unimplemented
     pub fn read_channel(
@@ -621,7 +621,7 @@ impl<'a, CS: CliServ> Runner<'a, CS> {
 
     /// Returns the maximum data that may be sent to a channel
     ///
-    /// Returns `Ok(None)` on channel closed.
+    /// Returns `Ok(None)` when no more data can be sent, including after EOF.
     ///
     /// May fail with `BadChannelData` if dt is invalid for this session.
     pub fn write_channel_ready(
@@ -690,6 +690,20 @@ impl<'a, CS: CliServ> Runner<'a, CS> {
     pub fn close_channel(&mut self, chan: &ChanHandle) -> Result<()> {
         let mut s = self.traf_out.sender(&mut self.keys);
         self.conn.channels.close(chan.0, &mut s)?;
+        self.wake();
+        Ok(())
+    }
+
+    /// Send EOF, leaving the channel open for reading.
+    ///
+    /// Further non-empty writes (including stderr) fail with `Error::ChannelEOF`.
+    /// Does nothing if EOF or Close was already sent.
+    ///
+    /// Independent of the channel send window. On `BusySend`, retry after
+    /// transport progress.
+    pub fn channel_send_eof(&mut self, chan: &ChanHandle) -> Result<()> {
+        let mut s = self.traf_out.sender(&mut self.keys);
+        self.conn.channels.send_eof(chan.0, &mut s)?;
         self.wake();
         Ok(())
     }
