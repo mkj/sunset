@@ -519,7 +519,7 @@ pub(crate) trait ChanCore: MaybeSend {
     -> Poll<Result<()>>;
 
     // Server only
-    fn poll_exit_status(
+    fn poll_send_exit_status(
         &self,
         cx: &mut Context,
         num: ChanNum,
@@ -695,7 +695,7 @@ impl<'a, CS: CliServ> ChanCore for AsyncSunset<'a, CS> {
         }
     }
 
-    fn poll_exit_status(
+    fn poll_send_exit_status(
         &self,
         cx: &mut Context,
         num: ChanNum,
