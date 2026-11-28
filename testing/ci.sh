@@ -30,9 +30,10 @@ if [ -z "$OFFLINE" ]; then
     rustup component add rustfmt
 fi
 
+cargo --version
+
 cargo fmt --check
 
-# stable
 # only test lib since some examples are broken
 cargo test --lib
 cargo test --lib --all-features

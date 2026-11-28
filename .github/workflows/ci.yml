@@ -16,12 +16,7 @@ jobs:
         # 1.95 is an arbitrary minimum, tested to notice when it bumps
         rust_version: [stable, 1.95]
     runs-on: ubuntu-latest
-    env:
-      RUSTUP_TOOLCHAIN: ${{ matrix.rust_version }}
     steps:
-      - name: rust toolchain
-        run: rustup component add --toolchain "$RUSTUP_TOOLCHAIN" clippy
-
       - uses: actions/checkout@v6
 
       - name: Cache Rust files
@@ -37,6 +32,12 @@ jobs:
           # Load from the most recent match
           restore-keys: |
             rust-cache1-${{ matrix.rust_version }}
+
+      - name: rust toolchain
+        run: |
+          rustup update ${{ matrix.rust_version }}
+          rustup component add --toolchain ${{ matrix.rust_version }} clippy
+          rustup override set ${{ matrix.rust_version }}
 
       - name: build ${{ matrix.rust_version }}
         run: ./testing/ci.sh
