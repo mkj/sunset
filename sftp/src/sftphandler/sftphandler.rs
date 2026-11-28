@@ -372,8 +372,8 @@ where
                     Ok(FileOrDirHandle::File(h)) => {
                         self.file_server.fsetstat(h, &attrs).await
                     }
-                    Ok(FileOrDirHandle::Dir(_)) => {
-                        Err(StatusCode::SSH_FX_OP_UNSUPPORTED)
+                    Ok(FileOrDirHandle::Dir(h)) => {
+                        self.file_server.fsetstatdir(h, &attrs).await
                     }
                     Err(e) => Err(e),
                 };
@@ -1138,6 +1138,7 @@ mod attribute_tests {
         fail: bool,
         setstat_calls: usize,
         fsetstat_calls: usize,
+        fsetstatdir_calls: usize,
     }
 
     impl SftpServer for Recorder<'_> {
@@ -1166,6 +1167,17 @@ mod attribute_tests {
             self.fsetstat_calls += 1;
             if self.fail { Err(StatusCode::SSH_FX_NO_SUCH_FILE) } else { Ok(()) }
         }
+
+        async fn fsetstatdir(
+            &mut self,
+            handle: DirHandle,
+            attrs: &Attrs,
+        ) -> SftpOpResult<()> {
+            assert_eq!(handle, DirHandle(7));
+            assert_eq!(attrs, &self.attrs);
+            self.fsetstatdir_calls += 1;
+            if self.fail { Err(StatusCode::SSH_FX_NO_SUCH_FILE) } else { Ok(()) }
+        }
     }
 
     #[test]
@@ -1185,23 +1197,30 @@ mod attribute_tests {
             fail: false,
             setstat_calls: 0,
             fsetstat_calls: 0,
+            fsetstatdir_calls: 0,
         };
         check_request(&mut server, SETSTAT, path.as_bytes(), ALL_ATTRS, 0);
         check_request(&mut server, FSETSTAT, FILE_HANDLE, ALL_ATTRS, 0);
+        check_request(&mut server, FSETSTAT, DIR_HANDLE, ALL_ATTRS, 0);
         assert_eq!((server.setstat_calls, server.fsetstat_calls), (1, 1));
+        assert_eq!(server.fsetstatdir_calls, 1);
 
         // Only permissions are present; every other field must remain None.
         let permissions = [0, 0, 0, 4, 0, 0, 1, 0x80];
         server.attrs = Attrs { permissions: Some(0o600), ..Attrs::default() };
         check_request(&mut server, SETSTAT, path.as_bytes(), &permissions, 0);
         check_request(&mut server, FSETSTAT, FILE_HANDLE, &permissions, 0);
+        check_request(&mut server, FSETSTAT, DIR_HANDLE, &permissions, 0);
         assert_eq!((server.setstat_calls, server.fsetstat_calls), (2, 2));
+        assert_eq!(server.fsetstatdir_calls, 2);
 
         server.attrs = Attrs::default();
         server.fail = true;
         check_request(&mut server, SETSTAT, path.as_bytes(), NO_ATTRS, 3);
         check_request(&mut server, FSETSTAT, FILE_HANDLE, NO_ATTRS, 2);
+        check_request(&mut server, FSETSTAT, DIR_HANDLE, NO_ATTRS, 2);
         assert_eq!((server.setstat_calls, server.fsetstat_calls), (3, 3));
+        assert_eq!(server.fsetstatdir_calls, 3);
     }
 
     #[test]
@@ -1212,8 +1231,8 @@ mod attribute_tests {
             fail: false,
             setstat_calls: 0,
             fsetstat_calls: 0,
+            fsetstatdir_calls: 0,
         };
-        check_request(&mut server, FSETSTAT, DIR_HANDLE, NO_ATTRS, 8);
         for handle in
             [&[][..], &FILE_HANDLE[..4], &[0, 0, 0, 0, 7, 0], &[2, 0, 0, 0, 7]]
         {
@@ -1221,6 +1240,7 @@ mod attribute_tests {
         }
         check_request(&mut server, SETSTAT, &[0xff], NO_ATTRS, 5);
         assert_eq!((server.setstat_calls, server.fsetstat_calls), (0, 0));
+        assert_eq!(server.fsetstatdir_calls, 0);
     }
 
     #[test]
@@ -1238,5 +1258,6 @@ mod attribute_tests {
 
         check_request(&mut Unsupported, SETSTAT, b"file", NO_ATTRS, 8);
         check_request(&mut Unsupported, FSETSTAT, FILE_HANDLE, NO_ATTRS, 8);
+        check_request(&mut Unsupported, FSETSTAT, DIR_HANDLE, NO_ATTRS, 8);
     }
 }
