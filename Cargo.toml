@@ -183,3 +183,6 @@ lto = "fat"
 opt-level = 3
 overflow-checks = true
 panic = "abort"
+
+[package.metadata.docs.rs]
+all-features = true

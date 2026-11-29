@@ -44,3 +44,6 @@ tokio = ["dep:tokio", "embedded-io-adapters/tokio-1"]
 [dev-dependencies]
 sunset = { workspace = true, features = ["std"] }
 tokio = { workspace = true, features = ["macros", "rt", "io-util", "sync", "time"] }
+
+[package.metadata.docs.rs]
+all-features = true

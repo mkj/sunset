@@ -48,3 +48,6 @@ time = { version = "0.3", features = ["local-offset"] }
 
 sunset-async = { workspace = true, features = ["multi-thread", "std", "tokio"] }
 critical-section = { version = "1.1", features = ["std"] }
+
+[package.metadata.docs.rs]
+all-features = true

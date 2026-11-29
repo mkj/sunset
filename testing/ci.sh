@@ -39,7 +39,7 @@ cargo test --lib
 cargo test --lib --all-features
 # build non-testing, will be no_std
 cargo build
-cargo doc
+cargo doc --all-features
 cargo test --doc
 
 (
@@ -59,14 +59,14 @@ cargo test
 # client and server sessions over tokio
 cargo test --features std,tokio
 cargo test --doc
-cargo doc
+cargo doc --all-features
 )
 
 (
 cd sftp
 cargo test
 cargo test --doc
-cargo doc
+cargo doc --all-features
 cargo clippy
 )
 
