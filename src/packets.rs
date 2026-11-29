@@ -353,20 +353,6 @@ impl PubKey<'_> {
         }
     }
 
-    #[cfg(feature = "openssh-key")]
-    pub fn matches_openssh(&self, k: &str) -> Result<bool> {
-        let k = ssh_key::PublicKey::from_openssh(k)
-            .map_err(|_| Error::msg("Unsupported OpenSSH key"))?;
-
-        let m = match (k.key_data(), self) {
-            (ssh_key::public::KeyData::Ed25519(kssh), PubKey::Ed25519(kself)) => {
-                kssh.0 == kself.key.0
-            }
-            _ => false,
-        };
-        Ok(m)
-    }
-
     /// Calculate a sha256 fingerprint
     ///
     /// This is the style used by OpenSSH, base64 encoded.
