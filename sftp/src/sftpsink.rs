@@ -19,10 +19,10 @@ pub struct SftpSink<'g> {
 }
 
 impl<'g> SftpSink<'g> {
-    /// Initializes the Sink, with the particularity that it will leave
-    /// [`crate::proto::SFTP_FIELD_LEN_LENGTH`] bytes empty at the
-    /// start of the buffer. That will contain the total packet length
-    /// when [`SftpSink::push()`] is called
+    /// Initializes with a buffer.
+    ///
+    /// Data starts being written starting from `SFTP_FIELD_LEN_LENGTH`,
+    /// the length is filled by a call to `finalize()`.
     pub fn new(s: &'g mut [u8]) -> Self {
         SftpSink { buffer: s, index: SFTP_FIELD_LEN_LENGTH }
     }
@@ -30,8 +30,8 @@ impl<'g> SftpSink<'g> {
     /// Finalise the buffer by prepending the packet length field,
     /// excluding the field itself.
     ///
-    /// **Returns** the final index in the buffer as a reference of the
-    /// space used
+    /// Returns the final index in the buffer as a reference of the
+    /// space used.
     fn finalize(&mut self) -> usize {
         if self.index <= SFTP_FIELD_LEN_LENGTH {
             warn!("SftpSink trying to terminate it before pushing data");
@@ -76,13 +76,6 @@ impl<'g> SftpSink<'g> {
             self.index
         );
         &self.buffer[..SFTP_FIELD_LEN_LENGTH + self.payload_len()]
-    }
-
-    /// Reset the index and cleans the length field
-    pub fn reset(&mut self) {
-        debug!("SftpSink reset called when index was {:?}", self.index);
-        self.index = SFTP_FIELD_LEN_LENGTH;
-        self.buffer[..SFTP_FIELD_LEN_LENGTH].fill(0);
     }
 }
 

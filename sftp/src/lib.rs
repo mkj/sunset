@@ -89,7 +89,6 @@ pub mod server {
     pub mod helpers {
         pub use crate::sftpserver::helpers::*;
     }
-    pub use crate::sftpsink::SftpSink;
     pub use sunset::sshwire::SSHEncode;
 
     pub use crate::proto::MAX_REQUEST_LEN;

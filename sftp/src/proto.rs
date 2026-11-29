@@ -972,7 +972,7 @@ sftpmessages! [
 #[cfg(test)]
 mod proto_tests {
     use super::*;
-    use crate::server::SftpSink;
+    use crate::sftpsink::SftpSink;
     use crate::sftpsource::{SftpDecoded, SftpSource};
 
     // TODO: There are always more test that can be done
