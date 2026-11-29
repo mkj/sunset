@@ -43,16 +43,21 @@ pub const SFTP_FIELD_REQ_ID_LEN: usize = 4;
 /// for handle maximum length
 pub const _SSH_FXP_HANDLE_MAX_LEN: u32 = 256;
 
-/// The maximum size for full paths is only limited by the u32 where ssh strings lengths are contained. This causes that
-/// different platforms use different maximum path lengths. We need to make a choice in this implementation.
-/// Since it is targeting embedded devices I am going to set it short, since influence the length of an internal buffer
-/// used to compose request received in fragments.
-#[cfg(not(any(feature = "long-paths-4096", feature = "long-paths-1024")))]
-pub const MAX_PATH_LEN: usize = 256;
-#[cfg(feature = "long-paths-1024")]
-pub const MAX_PATH_LEN: usize = 1024; // PATH_MAX for macOS
-#[cfg(feature = "long-paths-4096")]
-pub const MAX_PATH_LEN: usize = 4096; // Linux glibc PATH_MAX is typically 4096 bytes
+/// Maximum path length allowed in packets.
+///
+/// With default features this is 256.
+/// The maximum size for full paths is only limited by the `u32::MAX`
+/// in the SSH protocol. This causes that different platforms use
+/// different maximum path lengths. We need to make a choice in this
+/// implementation. The default is short since this targets embedded devices,
+/// with `long-paths-1024` and `long-paths-4096` features.
+pub const MAX_PATH_LEN: usize = cfg_select! {
+    // Linux glibc PATH_MAX is typically 4096 bytes
+    feature = "long-paths-4096" => 4096,
+    // PATH_MAX for macOS
+    feature = "long-paths-1024" => 1024,
+    _ => 256,
+};
 
 /// Maximum request size.
 ///
