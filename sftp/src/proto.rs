@@ -26,7 +26,7 @@ pub const SFTP_MINIMUM_PACKET_LEN: usize = 9;
 pub(crate) const SFTP_MAXIMUM_PACKET_LEN: usize = 34000;
 
 pub const SFTP_FIELD_LEN_INDEX: usize = 0;
-/// SFTP packets length field us u32
+/// SFTP packets length field
 pub const SFTP_FIELD_LEN_LENGTH: usize = 4;
 /// SFTP packets have the packet type after a u32 length field
 pub const SFTP_FIELD_ID_INDEX: usize = 4;

@@ -110,7 +110,6 @@ pub mod protocol {
     pub mod constants {
         pub use crate::proto::MAX_NAME_ENTRY_SIZE;
         pub use crate::proto::MAX_PATH_LEN;
-        pub use crate::proto::SFTP_FIELD_LEN_LENGTH;
     }
 }
 
