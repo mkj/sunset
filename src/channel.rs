@@ -1138,14 +1138,14 @@ impl Channel {
     /// Send a window adjust packet if required.
     fn check_send_window_adjust(&mut self, s: &mut TrafSend) {
         if self.pending_adjust > self.full_window / 2 {
-            let adjust = self.pending_adjust as u32;
+            let adjust = self.pending_adjust.max(u32::MAX as usize) as u32;
             let Some(sdir) = self.send.as_mut() else {
                 return;
             };
             let num = sdir.num;
             let p = packets::ChannelWindowAdjust { num, adjust };
             match s.send(p) {
-                Ok(()) => self.pending_adjust = 0,
+                Ok(()) => self.pending_adjust -= adjust as usize,
                 Err(Error::BusySend { .. }) => {
                     // Do nothing, the adjustment will be sent later.
                 }
