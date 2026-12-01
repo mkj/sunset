@@ -10,16 +10,17 @@ pub const SSH_PORT: u16 = 22;
 
 /// [RFC8731](https://tools.ietf.org/html/rfc8731)
 pub const SSH_NAME_CURVE25519: &str = "curve25519-sha256";
-/// An older alias prior to standardisation. Eventually could be removed
+/// An older alias prior to standardisation. Eventually could be removed.
 pub const SSH_NAME_CURVE25519_LIBSSH: &str = "curve25519-sha256@libssh.org";
-/// [draft-ietf-sshm-mlkem-hybrid-kex](https://datatracker.ietf.org/doc/html/draft-ietf-sshm-mlkem-hybrid-kex)
+/// [draft-ietf-sshm-mlkem-hybrid-kex](https://tools.ietf.org/html/rfc10042)
 pub const SSH_NAME_MLKEM_X25519: &str = "mlkem768x25519-sha256";
 /// [RFC8308](https://tools.ietf.org/html/rfc8308) Extension Negotiation
 pub const SSH_NAME_EXT_INFO_S: &str = "ext-info-s";
 /// [RFC8308](https://tools.ietf.org/html/rfc8308) Extension Negotiation
 pub const SSH_NAME_EXT_INFO_C: &str = "ext-info-c";
-/// Implemented by Dropbear to improve first_kex_packet_follows, described
-/// [https://mailarchive.ietf.org/arch/msg/secsh/3n6lNzDHmsGsIQSqhmHHwigIbuo/](https://mailarchive.ietf.org/arch/msg/secsh/3n6lNzDHmsGsIQSqhmHHwigIbuo/)
+/// Implemented by Dropbear to improve first_kex_packet_follows
+///
+/// Described [https://mailarchive.ietf.org/arch/msg/secsh/3n6lNzDHmsGsIQSqhmHHwigIbuo/](https://mailarchive.ietf.org/arch/msg/secsh/3n6lNzDHmsGsIQSqhmHHwigIbuo/)
 pub const SSH_NAME_KEXGUESS2: &str = "kexguess2@matt.ucc.asn.au";
 /// OpenSSH [PROTOCOL](https://cvsweb.openbsd.org/checkout/src/usr.bin/ssh/PROTOCOL?rev=HEAD)
 pub const SSH_NAME_STRICT_KEX_S: &str = "kex-strict-s-v00@openssh.com";
@@ -30,9 +31,11 @@ pub const SSH_NAME_STRICT_KEX_C: &str = "kex-strict-c-v00@openssh.com";
 pub const SSH_NAME_ED25519: &str = "ssh-ed25519";
 /// [RFC8332](https://tools.ietf.org/html/rfc8332)
 pub const SSH_NAME_RSA_SHA256: &str = "rsa-sha2-256";
-/// [RFC4253](https://tools.ietf.org/html/rfc4253). Deprecated for signatures but is a valid key type.
+/// [RFC4253](https://tools.ietf.org/html/rfc4253) RSA key type.
+///
+/// Signature format `ssh-rsa` using SHA1 is deprecated and not supported by Sunset.
 pub const SSH_NAME_RSA: &str = "ssh-rsa";
-/// [RFC5656](https://tools.ietf.org/html/rfc5656).
+/// [RFC5656](https://tools.ietf.org/html/rfc5656)
 pub const SSH_NAME_ECDSA256: &str = "ecdsa-sha2-nistp256";
 
 /// [RFC4344](https://tools.ietf.org/html/rfc4344)
@@ -40,8 +43,9 @@ pub const SSH_NAME_AES256_CTR: &str = "aes256-ctr";
 /// [draft-ietf-sshm-chacha20-poly1305](https://datatracker.ietf.org/doc/draft-ietf-sshm-chacha20-poly1305/)
 pub const SSH_NAME_CHAPOLY: &str = "chacha20-poly1305@openssh.com";
 /// OpenSSH [PROTOCOL](https://cvsweb.openbsd.org/checkout/src/usr.bin/ssh/PROTOCOL?rev=HEAD)
-/// (No-one directly uses `AEAD_AES_256_GCM` [RFC5647](https://tools.ietf.org/html/rfc5647) from the NSA, it fails to define MAC negotiation
-/// sensibly and has incongruous naming style)
+///
+/// No-one directly uses `AEAD_AES_256_GCM` [RFC5647](https://tools.ietf.org/html/rfc5647) from the NSA, it fails to define MAC negotiation
+/// sensibly and has incongruous naming style.
 pub const SSH_NAME_AES256_GCM: &str = "aes256-gcm@openssh.com";
 
 /// [RFC6668](https://tools.ietf.org/html/rfc6668)
@@ -81,9 +85,7 @@ pub enum ChanFail {
     SSH_OPEN_RESOURCE_SHORTAGE = 4,
 }
 
-/// Reason codes for `SSH_MSG_DISCONNECT`
-///
-/// [RFC4253](https://tools.ietf.org/html/rfc4253#section-11.1)
+/// [RFC4253](https://tools.ietf.org/html/rfc4253#section-11.1) Reason codes for `SSH_MSG_DISCONNECT`
 #[allow(non_camel_case_types)]
 #[derive(Debug, PartialEq, Eq, Copy, Clone, Hash)]
 pub enum DisconnectReason {

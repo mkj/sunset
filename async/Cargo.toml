@@ -2,10 +2,11 @@
 name = "sunset-async"
 version = "0.6.0"
 edition = "2024"
-repository = "https://github.com/mkj/sunset"
-categories = ["network-programming", "embedded", "no-std"]
 license = "0BSD"
 description = "Async for Sunset SSH"
+repository = "https://github.com/mkj/sunset"
+categories = ["network-programming", "embedded", "no-std"]
+keywords = ["ssh", "ssh-client", "ssh-server", "sunset", "no-std"]
 
 [dependencies]
 embassy-sync.workspace = true

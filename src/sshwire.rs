@@ -492,7 +492,7 @@ impl<'de, B: SSHDecode<'de>> SSHDecode<'de> for Blob<B> {
         let inner = SSHDecode::dec(s)?;
         let rem2 = s.remaining();
 
-        // Sanity check the length matched
+        // Check the length matched
         let used_len = rem1 - rem2;
         if used_len != len {
             if s.ctx().seen_unknown {

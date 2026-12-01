@@ -9,7 +9,7 @@ suggest something!
   non-async API, runs with `no_std` and no alloc.
 
 - [`sunset-async`](async) - async SSH client and server library, also
-  `no_std` no-alloc. This is async-executor agnostic (using Embassy for mutexes, but works on std too).
+  `no_std` no-alloc. This is async-executor agnostic (uses embassy-sync mutexes, but works on std too).
 
 - [`demo`](demo) has demos with Embassy executor for wifi on a Raspberry Pi
   [Pico W](demo/picow) or a
@@ -35,15 +35,12 @@ Working:
 - Client and server
 - Shell or command connection
 - Password and public key authentication
-- ed25519 signatures
-- curve25519 key exchange
-- chacha20-poly1305, aes256-ctr ciphers
-- hmac-sha256 integrity
-- rsa (`std`-only unless someone writes a `no_std` crate)
-- ecdsa256
+- ed25519, ecdsa256, and rsa signatures (rsa requires alloc)
+- curve25519 and hybrid mlkem key exchange
+- chacha20-poly1305 and aes256-ctr
 - `~.` client escape sequences
-- Post quantum hybrid key exchange (mlkem)
 - SFTP server
+- standalone commandline client `sunsetc`
 
 Desirable:
 

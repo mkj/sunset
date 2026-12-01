@@ -2,9 +2,11 @@
 name = "sunset-stdasync"
 version = "0.6.0"
 edition = "2024"
-repository = "https://github.com/mkj/sunset"
 license = "0BSD"
 description = "Sunset SSH for larger systems"
+repository = "https://github.com/mkj/sunset"
+categories = ["network-programming"]
+keywords = ["ssh", "ssh-client", "ssh-agent", "sunset"]
 
 [dependencies]
 sunset = { workspace = true, features = ["std", "openssh-key"] }

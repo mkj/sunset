@@ -5,7 +5,7 @@ edition = "2024"
 license = "0BSD"
 repository = "https://github.com/mkj/sunset"
 categories = ["network-programming", "embedded", "no-std", "filesystem"]
-keywords = ["sftp"]
+keywords = ["ssh", "sftp", "sftp-server", "sunset"]
 description = "SFTP for Sunset SSH"
 
 [features]

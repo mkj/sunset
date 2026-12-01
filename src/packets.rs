@@ -1094,10 +1094,10 @@ impl<'a> From<$SpecificPacketType> for Packet<'a> {
 
 pub enum Category {
     /// Allowed at any time.
-    /// TODO: may need to limit some of these during KEX.
     All,
-    /// After kexinit, before newkeys complete (other packets are not allowed during
-    /// that time).
+    /// After kexinit, before newkeys complete.
+    ///
+    /// Other packets are not allowed during that time.
     Kex,
     /// Post-kex
     Auth,

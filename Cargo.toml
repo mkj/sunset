@@ -2,11 +2,11 @@
 name = "sunset"
 version = "0.6.0"
 edition = "2024"
+license = "0BSD"
 description = "A SSH library suitable for embedded and larger programs"
 repository = "https://github.com/mkj/sunset"
 categories = ["network-programming", "embedded", "no-std"]
-license = "0BSD"
-keywords = ["ssh"]
+keywords = ["ssh", "ssh-client", "ssh-server"]
 rust-version = "1.95"
 
 [workspace]
