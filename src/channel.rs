@@ -146,10 +146,8 @@ impl Channels {
     fn unused_chan(&self) -> Result<ChanNum> {
         self.ch
             .iter()
-            .enumerate()
-            .find_map(|(i, ch)| {
-                if ch.as_ref().is_none() { Some(ChanNum(i as u32)) } else { None }
-            })
+            .position(|ch| ch.is_none())
+            .map(|ch| ChanNum(ch as u32))
             .ok_or(Error::NoChannels)
     }
 
