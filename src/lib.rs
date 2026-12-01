@@ -88,3 +88,10 @@ pub use p256;
 
 #[cfg(feature = "rsa")]
 pub use rsa;
+
+/// `ssh-key` crate re-export
+///
+/// This dependent crate rc version is not part of the stable API
+/// of Sunset, it will update to the released version when ready.
+#[cfg(feature = "openssh-key")]
+pub use ssh_key;
