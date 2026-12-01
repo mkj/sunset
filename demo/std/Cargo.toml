@@ -34,4 +34,4 @@ async-io = "2.6"
 
 
 critical-section = "1.1"
-rand = { version = "0.8", default-features = false, features = ["getrandom"] }
+getrandom.workspace = true

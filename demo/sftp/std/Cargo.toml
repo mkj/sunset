@@ -37,6 +37,6 @@ env_logger = { version = "0.11", default-features = false, features = [
 
 heapless.workspace = true
 
-rand = { version = "0.8", features = ["getrandom"] }
+getrandom.workspace = true
 
 strict-path = "0.2"

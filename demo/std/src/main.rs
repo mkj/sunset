@@ -4,8 +4,7 @@ use log::{debug, error, info, log, trace, warn};
 use embassy_executor::Spawner;
 use embassy_net::{Stack, StackResources, StaticConfigV4};
 
-use rand::RngCore;
-use rand::rngs::OsRng;
+use getrandom::rand_core::TryRng;
 
 use demo_common::menu::Runner as MenuRunner;
 use embassy_futures::select::select;
@@ -63,7 +62,7 @@ async fn main_task(spawner: Spawner) {
     // Init network device
     let net_device = TunTapDevice::new(opt_tap0).unwrap();
 
-    let seed = OsRng.next_u64();
+    let seed = getrandom::SysRng.try_next_u64().unwrap();
 
     // Init network stack
     let res = Box::leak(Box::new(StackResources::<NUM_SOCKETS>::new()));
