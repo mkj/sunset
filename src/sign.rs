@@ -265,6 +265,7 @@ impl SigType {
     }
 }
 
+#[derive(Debug, Clone)]
 pub enum OwnedSig {
     // just store raw bytes here.
     Ed25519([u8; 64]),

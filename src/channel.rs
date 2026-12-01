@@ -659,13 +659,13 @@ impl From<&ChannelOpenType<'_>> for ChanType {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Hash, Eq, PartialEq, Clone)]
 pub struct ModePair {
     pub opcode: u8,
     pub arg: u32,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Hash, Eq, PartialEq, Clone)]
 pub struct Pty {
     pub term: String<MAX_TERM>,
     pub cols: u32,
@@ -1185,7 +1185,7 @@ impl core::fmt::Display for ChanNum {
 }
 
 /// Channel data type, normal or stderr
-#[derive(Debug, PartialEq, Copy, Clone)]
+#[derive(Debug, PartialEq, Copy, Clone, Eq)]
 pub enum ChanData {
     /// `SSH_MSG_CHANNEL_DATA`
     Normal,

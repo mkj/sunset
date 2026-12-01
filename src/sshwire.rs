@@ -442,7 +442,7 @@ impl<'de> SSHDecode<'de> for TextString<'de> {
 }
 
 /// A wrapper for a `u32` length prefixed data structure `B`, such as a public key blob
-#[derive(PartialEq, Clone)]
+#[derive(PartialEq, Clone, Eq, Hash, PartialOrd, Ord)]
 pub struct Blob<B>(pub B);
 
 #[cfg(feature = "arbitrary")]

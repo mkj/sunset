@@ -861,7 +861,7 @@ pub struct Subsystem<'a> {
 /// The contents of a `"pty-req"` request.
 ///
 /// Note that most function arguments use [`channel::Pty`] rather than this struct.
-#[derive(Debug, SSHEncode, SSHDecode, Clone)]
+#[derive(Debug, SSHEncode, SSHDecode, Clone, Eq, PartialEq, Hash)]
 #[cfg_attr(feature = "arbitrary", derive(Arbitrary))]
 pub struct PtyReq<'a> {
     pub term: TextString<'a>,
@@ -872,7 +872,7 @@ pub struct PtyReq<'a> {
     pub modes: BinString<'a>,
 }
 
-#[derive(Debug, Clone, SSHEncode, SSHDecode)]
+#[derive(Debug, Clone, SSHEncode, SSHDecode, Eq, PartialEq, Hash)]
 #[cfg_attr(feature = "arbitrary", derive(Arbitrary))]
 pub struct WinChange {
     pub cols: u32,
@@ -966,7 +966,7 @@ macro_rules! messagetypes {
     ) => {
 
 
-#[derive(Debug)]
+#[derive(Debug, Hash, Ord, PartialEq, Eq, PartialOrd, Clone, Copy)]
 #[cfg_attr(feature = "arbitrary", derive(Arbitrary))]
 #[repr(u8)]
 #[allow(non_camel_case_types)]
