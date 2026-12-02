@@ -269,6 +269,18 @@ impl<CS: CliServ> Conn<CS> {
         &mut self,
         s: &mut TrafSend,
     ) -> Result<Dispatched, Error> {
+        // Obtain the server's available algorithms before starting an initial
+        // or locally initiated key exchange. Peer-initiated rekeys are handled
+        // in dispatch_packet(). Keep the configuration fixed throughout KEX.
+        if self.is_server()
+            && !self.algo_conf.has_hostkeys()
+            && (matches!(self.state, ConnState::SendIdent)
+                || (matches!(self.kex, Kex::Idle) && s.is_rekey_needed()))
+        {
+            return Ok(Dispatched {
+                event: DispatchEvent::ServEvent(ServEventId::HostkeyAlgorithms),
+            });
+        }
         self.kex.progress(&self.algo_conf, s)?;
 
         if !self.is_kex_sending() {
@@ -425,6 +437,14 @@ impl<CS: CliServ> Conn<CS> {
 
         match packet {
             Packet::KexInit(k) => {
+                if self.is_server() && !self.algo_conf.has_hostkeys() {
+                    // A peer-initiated rekey needs fresh host-key algorithms.
+                    // Runner retains this payload until the event is answered,
+                    // then dispatches the same KEXINIT again.
+                    disp.event =
+                        DispatchEvent::ServEvent(ServEventId::HostkeyAlgorithms);
+                    return Ok(disp);
+                }
                 self.kex.handle_kexinit(
                     k,
                     &self.algo_conf,
@@ -441,6 +461,9 @@ impl<CS: CliServ> Conn<CS> {
             }
             Packet::NewKeys(_) => {
                 self.kex.handle_newkeys(&mut self.sess_id, s)?;
+                if self.is_server() {
+                    self.algo_conf.clear_hostkeys();
+                }
                 disp.event = DispatchEvent::KexDone;
             }
             Packet::ExtInfo(p) => {
@@ -634,6 +657,13 @@ impl Conn<Client> {
 }
 
 impl Conn<Server> {
+    pub(crate) fn resume_hostkey_algorithms(
+        &mut self,
+        keys: &[&SignKey],
+    ) -> Result<()> {
+        self.algo_conf.set_hostkeys(keys)
+    }
+
     pub(crate) fn resume_servhostkeys(
         &mut self,
         payload: &[u8],

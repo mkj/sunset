@@ -286,7 +286,8 @@ impl CliEventId {
 /// The application can call response functions on the associated
 /// enum item, for example accepting or requesting a client request.
 pub enum ServEvent<'g, 'a> {
-    /// Request hostkeys to use for the session
+    /// Request hostkeys for algorithm negotiation or signing during key exchange.
+    /// Emitted twice per exchange, including rekeys.
     Hostkeys(ServHostkeys<'g, 'a>),
     /// Client's first authentication attempt.
     ///
@@ -384,7 +385,12 @@ pub struct ServHostkeys<'g, 'a> {
 impl<'g, 'a> ServHostkeys<'g, 'a> {
     /// Provide the list of hostkeys to use.
     ///
-    /// This function must be called, with at least one hostkey.
+    /// This function must be called with at least one locally usable signing key.
+    /// Agent-only keys cannot be used for server host-key signing and are ignored.
+    ///
+    /// The event is emitted before KEXINIT to determine the advertised algorithms,
+    /// and again when signing the exchange. Keep the same keys available for both
+    /// calls. Keys are borrowed only for the duration of this call.
     pub fn hostkeys(self, keys: &[&SignKey]) -> Result<()> {
         self.runner.resume_servhostkeys(keys)
     }
@@ -1016,6 +1022,7 @@ impl Drop for ServEnvironmentRequest<'_, '_> {
 // Larger state is retrieved from the current packet via Runner::fetch_*()
 #[derive(Debug, Clone)]
 pub(crate) enum ServEventId {
+    HostkeyAlgorithms,
     Hostkeys,
     PasswordAuth,
     PubkeyAuth {
@@ -1060,6 +1067,10 @@ impl ServEventId {
         let p = if cfg!(debug_assertions) { runner.packet()? } else { None };
 
         match self {
+            Self::HostkeyAlgorithms => {
+                debug_assert!(matches!(p, None | Some(Packet::KexInit(_))));
+                Ok(ServEvent::Hostkeys(ServHostkeys { runner }))
+            }
             Self::Hostkeys => {
                 debug_assert!(matches!(p, Some(Packet::KexDHInit(_))));
                 Ok(ServEvent::Hostkeys(ServHostkeys { runner }))
@@ -1124,7 +1135,8 @@ impl ServEventId {
             | Self::Authenticated
             | Self::SessionWinChange { .. }
             | Self::Disconnected => false,
-            Self::Hostkeys
+            Self::HostkeyAlgorithms
+            | Self::Hostkeys
             | Self::FirstAuth
             | Self::PasswordAuth
             | Self::PubkeyAuth { .. }

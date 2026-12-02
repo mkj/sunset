@@ -102,11 +102,42 @@ impl AlgoConfig {
 
         AlgoConfig {
             kexs,
-            hostsig: fixed_options_hostsig.try_into().unwrap(),
+            hostsig: if is_client {
+                fixed_options_hostsig.try_into().unwrap()
+            } else {
+                LocalNames::new()
+            },
             ciphers: fixed_options_cipher.try_into().unwrap(),
             macs: fixed_options_mac.try_into().unwrap(),
             comps: fixed_options_comp.try_into().unwrap(),
         }
+    }
+
+    /// Server algorithms must be backed by a locally usable signing key.
+    pub fn set_hostkeys(&mut self, keys: &[&SignKey]) -> Result<()> {
+        let mut hostsig = LocalNames::new();
+        // Preserve the usual ordering and list each algorithm at most once.
+        for &name in fixed_options_hostsig {
+            let sig_type = SigType::from_name(name)?;
+            if keys.iter().any(|k| !k.is_agent() && k.can_sign(sig_type)) {
+                // The filtered list cannot exceed fixed_options_hostsig.
+                hostsig.0.push(name).unwrap();
+            }
+        }
+        if hostsig.0.is_empty() {
+            debug!("No usable server hostkeys provided");
+            return error::BadUsage.fail();
+        }
+        self.hostsig = hostsig;
+        Ok(())
+    }
+
+    pub fn has_hostkeys(&self) -> bool {
+        !self.hostsig.0.is_empty()
+    }
+
+    pub fn clear_hostkeys(&mut self) {
+        self.hostsig = LocalNames::new();
     }
 }
 
@@ -820,11 +851,11 @@ impl SharedSecret {
             return error::BadUsage.fail();
         }
 
-        let hostkey = keys.iter().find(|k| k.can_sign(algos.hostsig));
+        let hostkey =
+            keys.iter().find(|k| !k.is_agent() && k.can_sign(algos.hostsig));
         let hostkey = hostkey.ok_or_else(|| {
-            // TODO: hostkeys should be requested
-            // earlier and used for kexinit algorithm negotiation too,
-            // so then this shouldn't fail here.
+            // The application must keep its advertised keys available until
+            // signing. Fail gracefully if they have changed in the meantime.
             debug!("No suitable hostkey provided");
             error::BadUsage.build()
         })?;
@@ -1341,13 +1372,15 @@ mod tests {
         // #![allow(unused)]
         init_test_log();
         let mut cli_conf = kex::AlgoConfig::new(true);
-        let serv_conf = kex::AlgoConfig::new(false);
+        let mut serv_conf = kex::AlgoConfig::new(false);
 
         // Use the tested kex algorithm
         cli_conf.kexs = LocalNames::new();
         cli_conf.kexs.0.push(chosen_kex).unwrap();
         cli_conf.hostsig = LocalNames::new();
         cli_conf.hostsig.0.push(chosen_hostsig).unwrap();
+        // Keep the full client host-key list, including its Ed25519 preference.
+        // The server must advertise only the supplied key's algorithm.
 
         // needs to be hardcoded because that's what we send.
         let mut s = Vec::from(crate::ident::OUR_VERSION);
@@ -1355,8 +1388,9 @@ mod tests {
         let mut version = RemoteVersion::new(true);
         version.consume(s.as_slice()).unwrap();
 
-        let keys = [crate::SignKey::generate(key_type, None).unwrap()];
-        let keys: Vec<&SignKey> = keys.iter().collect();
+        let key = SignKey::generate(key_type, None).unwrap();
+        let keys = [&key];
+        serv_conf.set_hostkeys(&keys).unwrap();
 
         let mut ts = TrafCatcher::new();
         let mut tc = TrafCatcher::new();
@@ -1378,6 +1412,10 @@ mod tests {
         let serv_init =
             if let Packet::KexInit(k) = serv_init { k } else { panic!() };
         assert!(ts.next().is_none());
+        assert_eq!(serv_init.hostsig.first(), chosen_hostsig);
+        for &name in fixed_options_hostsig {
+            assert_eq!(serv_init.hostsig.has_algo(name), name == chosen_hostsig);
+        }
 
         serv.handle_kexinit(cli_init, &serv_conf, &version, true, &mut ts.sender())
             .unwrap();
@@ -1399,7 +1437,7 @@ mod tests {
         serv.resume_kexdhinit(
             &cli_dhinit,
             true,
-            keys.as_slice(),
+            &keys,
             &mut sess_id,
             &mut ts.sender(),
         )
