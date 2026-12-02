@@ -84,7 +84,7 @@ digest = "0.11"
 zeroize.workspace = true
 cipher = { version = "0.5", features = ["zeroize"] }
 subtle.workspace = true
-ed25519-dalek = { version = "3.0", default-features = false, features = ["zeroize", "rand_core"] }
+ed25519-dalek = { version = "3.0", default-features = false, features = ["zeroize", "rand_core", "hazmat"] }
 x25519-dalek = { version = "3.0", default-features = false, features = ["zeroize"] }
 ml-kem = { version = "0.3.2", default-features = false, features = ["zeroize"], optional = true }
 rsa = { version = "0.10", default-features = false, optional = true, features = ["pkcs1v15"] }

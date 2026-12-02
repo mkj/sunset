@@ -766,7 +766,7 @@ impl<'de> SSHDecode<'de> for alloc::string::String {
 /// Like `digest::DynDigest` but simpler.
 ///
 /// Doesn't have any optional methods that depend on `alloc`.
-pub trait SSHWireDigestUpdate: Debug {
+pub trait SSHWireDigestUpdate {
     fn digest_update(&mut self, data: &[u8]);
 }
 
@@ -777,6 +777,12 @@ impl SSHWireDigestUpdate for sha2::Sha256 {
 }
 
 impl SSHWireDigestUpdate for sha2::Sha512 {
+    fn digest_update(&mut self, data: &[u8]) {
+        self.update(data)
+    }
+}
+
+impl SSHWireDigestUpdate for ed25519_dalek::StreamVerifier {
     fn digest_update(&mut self, data: &[u8]) {
         self.update(data)
     }
