@@ -206,6 +206,18 @@ impl<'a> Runner<'a, server::Server> {
     }
 
     pub(crate) fn resume_servhostkeys(&mut self, keys: &[&SignKey]) -> Result<()> {
+        if matches!(
+            self.resume_event,
+            DispatchEvent::ServEvent(ServEventId::HostkeyAlgorithms)
+        ) {
+            self.conn.resume_hostkey_algorithms(keys)?;
+            // Unlike signing, this event does not complete an incoming packet.
+            // For a peer-initiated rekey the pending KEXINIT must be dispatched
+            // again with the newly configured host-key algorithms.
+            self.resume_event = DispatchEvent::None;
+            self.wake();
+            return Ok(());
+        }
         let (payload, _seq) = self.traf_in.payload().trap()?;
         let mut s = self.traf_out.sender(&mut self.keys);
         self.conn.resume_servhostkeys(payload, &mut s, keys)?;
@@ -1056,5 +1068,22 @@ impl core::fmt::Debug for ChanHandle {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn test_hostkeys_required_before_kexinit() {
+        let mut inbuf = [0; 4096];
+        let mut outbuf = [0; 4096];
+        let mut server = Runner::new_server(&mut inbuf, &mut outbuf);
+        let key = SignKey::generate(KeyType::Ed25519, None).unwrap();
+        let Event::Serv(ServEvent::Hostkeys(h)) = server.progress().unwrap() else {
+            panic!("expected a host-key request before negotiation");
+        };
+        h.hostkeys(&[&key]).unwrap();
+        assert!(!server.is_output_pending());
+        server.progress().unwrap();
+        assert!(server.is_output_pending());
+    }
+
     // TODO: test send_allowed() limits
 }

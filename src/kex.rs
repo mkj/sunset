@@ -57,6 +57,8 @@ const marker_only_kexs: &[&str] = &[
 
 const fixed_options_hostsig: &[&str] = &[
     SSH_NAME_ED25519,
+    #[cfg(feature = "ecdsa256")]
+    SSH_NAME_ECDSA256,
     #[cfg(feature = "rsa")]
     SSH_NAME_RSA_SHA256,
 ];
@@ -96,11 +98,42 @@ impl AlgoConfig {
 
         AlgoConfig {
             kexs,
-            hostsig: fixed_options_hostsig.try_into().unwrap(),
+            hostsig: if is_client {
+                fixed_options_hostsig.try_into().unwrap()
+            } else {
+                LocalNames::new()
+            },
             ciphers: fixed_options_cipher.try_into().unwrap(),
             macs: fixed_options_mac.try_into().unwrap(),
             comps: fixed_options_comp.try_into().unwrap(),
         }
+    }
+
+    /// Server algorithms must be backed by a locally usable signing key.
+    pub fn set_hostkeys(&mut self, keys: &[&SignKey]) -> Result<()> {
+        let mut hostsig = LocalNames::new();
+        // Preserve the usual ordering and list each algorithm at most once.
+        for &name in fixed_options_hostsig {
+            let sig_type = SigType::from_name(name)?;
+            if keys.iter().any(|k| !k.is_agent() && k.can_sign(sig_type)) {
+                // The filtered list cannot exceed fixed_options_hostsig.
+                hostsig.0.push(name).unwrap();
+            }
+        }
+        if hostsig.0.is_empty() {
+            debug!("No usable server hostkeys provided");
+            return error::BadUsage.fail();
+        }
+        self.hostsig = hostsig;
+        Ok(())
+    }
+
+    pub fn has_hostkeys(&self) -> bool {
+        !self.hostsig.0.is_empty()
+    }
+
+    pub fn clear_hostkeys(&mut self) {
+        self.hostsig = LocalNames::new();
     }
 }
 
@@ -360,12 +393,13 @@ impl<CS: CliServ> Kex<CS> {
         // to instead check that it has adequate space for all the packets
         // that would be sent in a KEX sequence.
         trace!("{self:?}");
+        if matches!(self, Kex::Idle) && s.is_rekey_needed() {
+            // Start and, if already drained, send KEXINIT in the same poll.
+            // Otherwise a locally initiated rekey could idle without a wakeup.
+            self.start_kexinit(s);
+        }
         match self {
-            Kex::Idle => {
-                if s.is_rekey_needed() {
-                    self.start_kexinit(s);
-                }
-            }
+            Kex::Idle => (),
             Kex::StartKexInit => {
                 if s.is_drained() {
                     s.set_drain_output(false);
@@ -806,11 +840,11 @@ impl SharedSecret {
             return error::BadUsage.fail();
         }
 
-        let hostkey = keys.iter().find(|k| k.can_sign(algos.hostsig));
+        let hostkey =
+            keys.iter().find(|k| !k.is_agent() && k.can_sign(algos.hostsig));
         let hostkey = hostkey.ok_or_else(|| {
-            // TODO: hostkeys should be requested
-            // earlier and used for kexinit algorithm negotiation too,
-            // so then this shouldn't fail here.
+            // The application must keep its advertised keys available until
+            // signing. Fail gracefully if they have changed in the meantime.
             debug!("No suitable hostkey provided");
             error::BadUsage.build()
         })?;
@@ -1280,19 +1314,33 @@ mod tests {
     #[test]
     fn test_each_kex() {
         for name in fixed_options_kex {
-            test_kex_allow(name)
+            test_kex_allow(name, SSH_NAME_ED25519, crate::KeyType::Ed25519);
         }
     }
 
-    fn test_kex_allow(chosen_kex: &'static str) {
+    #[cfg(feature = "ecdsa256")]
+    #[test]
+    fn test_p256_hostkey() {
+        for name in fixed_options_kex {
+            test_kex_allow(name, SSH_NAME_ECDSA256, crate::KeyType::ECDSA256);
+        }
+    }
+
+    fn test_kex_allow(
+        chosen_kex: &'static str,
+        chosen_hostsig: &'static str,
+        key_type: crate::KeyType,
+    ) {
         // #![allow(unused)]
         init_test_log();
         let mut cli_conf = kex::AlgoConfig::new(true);
-        let serv_conf = kex::AlgoConfig::new(false);
+        let mut serv_conf = kex::AlgoConfig::new(false);
 
         // Use the tested kex algorithm
         cli_conf.kexs = LocalNames::new();
         cli_conf.kexs.0.push(chosen_kex).unwrap();
+        // Keep the full client host-key list, including its Ed25519 preference.
+        // The server must advertise only the supplied key's algorithm.
 
         // needs to be hardcoded because that's what we send.
         let mut s = Vec::from(crate::ident::OUR_VERSION);
@@ -1300,9 +1348,9 @@ mod tests {
         let mut version = RemoteVersion::new(true);
         version.consume(s.as_slice()).unwrap();
 
-        let keys =
-            [crate::SignKey::generate(crate::KeyType::Ed25519, None).unwrap()];
-        let keys: Vec<&SignKey> = keys.iter().collect();
+        let key = SignKey::generate(key_type, None).unwrap();
+        let keys = [&key];
+        serv_conf.set_hostkeys(&keys).unwrap();
 
         let mut ts = TrafCatcher::new();
         let mut tc = TrafCatcher::new();
@@ -1324,6 +1372,10 @@ mod tests {
         let serv_init =
             if let Packet::KexInit(k) = serv_init { k } else { panic!() };
         assert!(ts.next().is_none());
+        assert_eq!(serv_init.hostsig.first(), chosen_hostsig);
+        for &name in fixed_options_hostsig {
+            assert_eq!(serv_init.hostsig.has_algo(name), name == chosen_hostsig);
+        }
 
         serv.handle_kexinit(cli_init, &serv_conf, &version, true, &mut ts.sender())
             .unwrap();
@@ -1345,7 +1397,7 @@ mod tests {
         serv.resume_kexdhinit(
             &cli_dhinit,
             true,
-            keys.as_slice(),
+            &keys,
             &mut sess_id,
             &mut ts.sender(),
         )
