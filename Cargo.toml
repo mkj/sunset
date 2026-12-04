@@ -50,7 +50,7 @@ log = "0.4"
 
 heapless = "0.9"
 
-ssh-key = { version = "0.7.0-rc.12", default-features = false }
+ssh-key = { version = "0.7.0", default-features = false }
 sha2 = { version = "0.11", default-features = false }
 hmac = "0.13"
 subtle = { version = "2.6", default-features = false }
@@ -87,6 +87,7 @@ subtle.workspace = true
 ed25519-dalek = { version = "3.0", default-features = false, features = ["zeroize", "rand_core", "hazmat"] }
 x25519-dalek = { version = "3.0", default-features = false, features = ["zeroize"] }
 ml-kem = { version = "0.3.2", default-features = false, features = ["zeroize"], optional = true }
+ml-dsa = { version = "0.1.2", default-features = false, features = ["rand_core", "zeroize"], optional = true }
 rsa = { version = "0.10", default-features = false, optional = true, features = ["pkcs1v15"] }
 ssh-key = { workspace = true, optional = true }
 
@@ -106,9 +107,11 @@ mlkem = ["dep:ml-kem"]
 _ecdsa = ["dep:ecdsa", "ssh-key?/ecdsa"]
 # ecdsa-sha2-nistp256
 ecdsa256 = ["_ecdsa", "dep:p256", "ssh-key?/p256"]
+# ssh-mldsa44-ed25519
+mldsa = ["dep:ml-dsa", "ssh-key?/mldsa44-ed25519"]
 
 # allows conversion to/from OpenSSH key formats
-openssh-key = ["ssh-key"]
+openssh-key = ["ssh-key", "ssh-key/sha2"]
 # implements embedded_io::Error for sunset::Error
 embedded-io = ["dep:embedded-io"]
 # Arbitrary for fuzzing. std is required for derive(Arbitrary)

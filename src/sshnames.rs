@@ -37,6 +37,8 @@ pub const SSH_NAME_RSA_SHA256: &str = "rsa-sha2-256";
 pub const SSH_NAME_RSA: &str = "ssh-rsa";
 /// [RFC5656](https://tools.ietf.org/html/rfc5656)
 pub const SSH_NAME_ECDSA256: &str = "ecdsa-sha2-nistp256";
+/// [draft-ietf-sshm-composite-sigs](https://datatracker.ietf.org/doc/draft-ietf-sshm-composite-sigs/)
+pub const SSH_NAME_MLDSA44_ED25519: &str = "ssh-mldsa44-ed25519";
 
 /// [RFC4344](https://tools.ietf.org/html/rfc4344)
 pub const SSH_NAME_AES256_CTR: &str = "aes256-ctr";
