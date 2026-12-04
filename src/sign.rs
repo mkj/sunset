@@ -33,6 +33,11 @@ use ecdsa::signature::hazmat::PrehashSigner as _;
 #[cfg(feature = "ecdsa256")]
 use p256::NistP256;
 
+#[cfg(feature = "mldsa")]
+use crate::mldsa::MLDSA44Ed25519Key;
+#[cfg(feature = "mldsa")]
+use packets::MLDSA44Ed25519PubKey;
+
 // only required for some configurations
 #[allow(unused_imports)]
 use digest::Digest;
@@ -45,6 +50,8 @@ pub enum SigType {
     RSA,
     #[cfg(feature = "ecdsa256")]
     ECDSA256,
+    #[cfg(feature = "mldsa")]
+    MLDSA44Ed25519,
 }
 
 #[allow(dead_code)]
@@ -63,6 +70,8 @@ impl SigType {
             SSH_NAME_RSA_SHA256 => Ok(SigType::RSA),
             #[cfg(feature = "ecdsa256")]
             SSH_NAME_ECDSA256 => Ok(SigType::ECDSA256),
+            #[cfg(feature = "mldsa")]
+            SSH_NAME_MLDSA44_ED25519 => Ok(SigType::MLDSA44Ed25519),
             _ => Error::bug(),
         }
     }
@@ -75,6 +84,8 @@ impl SigType {
             SigType::RSA => SSH_NAME_RSA_SHA256,
             #[cfg(feature = "ecdsa256")]
             SigType::ECDSA256 => SSH_NAME_ECDSA256,
+            #[cfg(feature = "mldsa")]
+            SigType::MLDSA44Ed25519 => SSH_NAME_MLDSA44_ED25519,
         }
     }
 
@@ -84,6 +95,8 @@ impl SigType {
             Signature::Ed25519(e) => e.sig.0,
             #[cfg(feature = "rsa")]
             Signature::RSA(e) => e.sig.0,
+            #[cfg(feature = "mldsa")]
+            Signature::MLDSA44Ed25519(e) => e.sig.0,
             Signature::Unknown(_) => panic!(),
         };
 
@@ -128,6 +141,13 @@ impl SigType {
                 PubKey::ECDSA256(ECDSAPubKey { key }),
                 Signature::ECDSA256(s),
             ) => Self::verify_ecdsa(key, msg, &s.0),
+
+            #[cfg(feature = "mldsa")]
+            (
+                SigType::MLDSA44Ed25519,
+                PubKey::MLDSA44Ed25519(k),
+                Signature::MLDSA44Ed25519(s),
+            ) => mldsa::verify(k.key.0, msg, s.sig.0),
 
             _ => {
                 warn!(
@@ -242,6 +262,8 @@ pub enum OwnedSig {
         r: [u8; 32],
         s: [u8; 32],
     },
+    #[cfg(feature = "mldsa")]
+    MLDSA44Ed25519([u8; mldsa::SIG_LEN]),
 }
 
 #[cfg(feature = "rsa")]
@@ -276,6 +298,11 @@ impl TryFrom<Signature<'_>> for OwnedSig {
                 })?;
                 Ok(OwnedSig::ECDSA256 { r, s })
             }
+            #[cfg(feature = "mldsa")]
+            Signature::MLDSA44Ed25519(s) => {
+                let s = s.sig.0.try_into().map_err(|_| Error::BadSig)?;
+                Ok(OwnedSig::MLDSA44Ed25519(s))
+            }
             Signature::Unknown(u) => {
                 debug!("Unknown {u} signature");
                 Err(Error::UnknownMethod { kind: "signature" })
@@ -291,6 +318,8 @@ pub enum KeyType {
     RSA,
     #[cfg(feature = "ecdsa256")]
     ECDSA256,
+    #[cfg(feature = "mldsa")]
+    MLDSA44Ed25519,
 }
 
 /// A SSH signing key.
@@ -320,6 +349,14 @@ pub enum SignKey {
     #[cfg(feature = "ecdsa256")]
     #[zeroize(skip)]
     AgentECDSA256(ecdsa::VerifyingKey<p256::NistP256>),
+
+    #[cfg(feature = "mldsa")]
+    MLDSA44Ed25519(MLDSA44Ed25519Key),
+
+    /// Composite public key.
+    #[cfg(feature = "mldsa")]
+    #[zeroize(skip)]
+    AgentMLDSA44Ed25519([u8; mldsa::PUBKEY_LEN]),
 }
 
 impl SignKey {
@@ -356,6 +393,13 @@ impl SignKey {
                     p256::SecretKey::generate_from_rng(&mut crate::random::rng());
                 Ok(Self::ECDSA256(k.into()))
             }
+            #[cfg(feature = "mldsa")]
+            KeyType::MLDSA44Ed25519 => {
+                if bits.is_some() {
+                    return Err(Error::msg("Bad key size"));
+                }
+                Ok(Self::MLDSA44Ed25519(MLDSA44Ed25519Key::generate()?))
+            }
         }
     }
 
@@ -381,6 +425,18 @@ impl SignKey {
 
             #[cfg(feature = "ecdsa256")]
             SignKey::AgentECDSA256(pk) => PubKey::ECDSA256(ECDSAPubKey { key: *pk }),
+
+            #[cfg(feature = "mldsa")]
+            SignKey::MLDSA44Ed25519(k) => {
+                PubKey::MLDSA44Ed25519(MLDSA44Ed25519PubKey {
+                    key: BinString(k.pubkey()),
+                })
+            }
+
+            #[cfg(feature = "mldsa")]
+            SignKey::AgentMLDSA44Ed25519(pk) => {
+                PubKey::MLDSA44Ed25519(MLDSA44Ed25519PubKey { key: BinString(pk) })
+            }
         }
     }
 
@@ -404,6 +460,10 @@ impl SignKey {
             PubKey::RSA(k) => Ok(Self::AgentRSA(k.key.clone())),
             #[cfg(feature = "ecdsa256")]
             PubKey::ECDSA256(k) => Ok(Self::AgentECDSA256(k.key)),
+            #[cfg(feature = "mldsa")]
+            PubKey::MLDSA44Ed25519(k) => Ok(Self::AgentMLDSA44Ed25519(
+                k.key.0.try_into().map_err(|_| Error::BadKey)?,
+            )),
 
             PubKey::Unknown(_) => Err(Error::msg("Unsupported agent key")),
         }
@@ -423,6 +483,10 @@ impl SignKey {
             #[cfg(feature = "ecdsa256")]
             SignKey::ECDSA256(_) | SignKey::AgentECDSA256(_) => {
                 matches!(sig_type, SigType::ECDSA256)
+            }
+            #[cfg(feature = "mldsa")]
+            SignKey::MLDSA44Ed25519(_) | SignKey::AgentMLDSA44Ed25519(_) => {
+                matches!(sig_type, SigType::MLDSA44Ed25519)
             }
         }
     }
@@ -473,12 +537,17 @@ impl SignKey {
                 OwnedSig::ECDSA256 { r: r.into(), s: s.into() }
             }
 
+            #[cfg(feature = "mldsa")]
+            SignKey::MLDSA44Ed25519(k) => OwnedSig::MLDSA44Ed25519(k.sign(msg)?),
+
             // callers should check for agent keys first
             SignKey::AgentEd25519(_) => unreachable!(),
             #[cfg(feature = "rsa")]
             SignKey::AgentRSA(_) => unreachable!(),
             #[cfg(feature = "ecdsa256")]
             SignKey::AgentECDSA256(_) => unreachable!(),
+            #[cfg(feature = "mldsa")]
+            SignKey::AgentMLDSA44Ed25519(_) => unreachable!(),
         };
 
         // {
@@ -500,12 +569,16 @@ impl SignKey {
             SignKey::RSA(_) => false,
             #[cfg(feature = "ecdsa256")]
             SignKey::ECDSA256(_) => false,
+            #[cfg(feature = "mldsa")]
+            SignKey::MLDSA44Ed25519(_) => false,
 
             SignKey::AgentEd25519(_) => true,
             #[cfg(feature = "rsa")]
             SignKey::AgentRSA(_) => true,
             #[cfg(feature = "ecdsa256")]
             SignKey::AgentECDSA256(_) => true,
+            #[cfg(feature = "mldsa")]
+            SignKey::AgentMLDSA44Ed25519(_) => true,
         }
     }
 }
@@ -523,6 +596,10 @@ impl core::fmt::Debug for SignKey {
             Self::ECDSA256(_) => "ECDSA256",
             #[cfg(feature = "ecdsa256")]
             Self::AgentECDSA256(_) => "AgentECDSA256",
+            #[cfg(feature = "mldsa")]
+            Self::MLDSA44Ed25519(_) => "MLDSA44Ed25519",
+            #[cfg(feature = "mldsa")]
+            Self::AgentMLDSA44Ed25519(_) => "AgentMLDSA44Ed25519",
         };
         write!(f, "SignKey::{s}")
     }
@@ -558,6 +635,11 @@ impl sshwire::SSHEncode for SignKey {
                 // Using a fixed length BinString rather than Mpint since
                 // ecdsa crate decoding requires a fixed length input.
                 sshwire::BinString(&k.to_bytes()).enc(s)?;
+            }
+            #[cfg(feature = "mldsa")]
+            SignKey::MLDSA44Ed25519(k) => {
+                SSH_NAME_MLDSA44_ED25519.enc(s)?;
+                BinString(k.seeds().as_ref()).enc(s)?;
             }
             _ => {
                 trace!("Can't encode agent signkeys");
@@ -605,6 +687,12 @@ impl<'de> SSHDecode<'de> for SignKey {
                         .into(),
                 )
             }
+            #[cfg(feature = "mldsa")]
+            SSH_NAME_MLDSA44_ED25519 => {
+                let k = BinString::dec(s)?;
+                let k = k.0.try_into().map_err(|_| WireError::BadKey)?;
+                Self::MLDSA44Ed25519(MLDSA44Ed25519Key::from_seeds(k))
+            }
             _ => return Err(WireError::UnknownVariant),
         })
     }
@@ -640,6 +728,12 @@ impl TryFrom<ssh_key::PrivateKey> for SignKey {
             ssh_key::private::KeypairData::Rsa(k) => {
                 Ok(SignKey::RSA(k.try_into().map_err(|_| Error::BadKey)?))
             }
+
+            #[cfg(feature = "mldsa")]
+            ssh_key::private::KeypairData::MlDsa44Ed25519(k) => {
+                let seeds = zeroize::Zeroizing::new(k.private.to_bytes());
+                Ok(SignKey::MLDSA44Ed25519(MLDSA44Ed25519Key::from_seeds(&seeds)))
+            }
             _ => {
                 debug!("Unknown ssh-key algorithm {}", k.algorithm().as_str());
                 Err(Error::NotAvailable { what: "ssh key algorithm" })
@@ -663,6 +757,8 @@ pub mod tests {
             KeyType::RSA,
             #[cfg(feature = "ecdsa256")]
             KeyType::ECDSA256,
+            #[cfg(feature = "mldsa")]
+            KeyType::MLDSA44Ed25519,
         ];
 
         // Multiple iterations since some seen failures depend
@@ -692,6 +788,8 @@ pub mod tests {
             (KeyType::RSA, Some(3072), SigType::RSA),
             #[cfg(feature = "ecdsa256")]
             (KeyType::ECDSA256, None, SigType::ECDSA256),
+            #[cfg(feature = "mldsa")]
+            (KeyType::MLDSA44Ed25519, None, SigType::MLDSA44Ed25519),
         ];
         let msg = BinString(b"signed message");
 

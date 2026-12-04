@@ -59,6 +59,9 @@ const fixed_options_hostsig: &[&str] = &[
     SSH_NAME_ED25519,
     #[cfg(feature = "rsa")]
     SSH_NAME_RSA_SHA256,
+    // Least preferred, as in OpenSSH 10.6
+    #[cfg(feature = "mldsa")]
+    SSH_NAME_MLDSA44_ED25519,
 ];
 
 const fixed_options_cipher: &[&str] = &[SSH_NAME_CHAPOLY, SSH_NAME_AES256_CTR];
@@ -704,11 +707,16 @@ impl Kex<Server> {
 
     // Not inherently server-only, but no client use yet in sunset.
     pub fn send_ext_info(&self, s: &mut TrafSend) -> Result<()> {
-        if cfg!(feature = "rsa") {
+        const SERVER_SIG_ALGS: &[&str] = &[
+            #[cfg(feature = "rsa")]
+            SSH_NAME_RSA_SHA256,
+            SSH_NAME_ED25519,
+            #[cfg(feature = "mldsa")]
+            SSH_NAME_MLDSA44_ED25519,
+        ];
+        if cfg!(any(feature = "rsa", feature = "mldsa")) {
             // OK unwrap: namelist has capacity
-            let algs = ([SSH_NAME_RSA_SHA256, SSH_NAME_ED25519].as_slice())
-                .try_into()
-                .unwrap();
+            let algs = SERVER_SIG_ALGS.try_into().unwrap();
             let ext =
                 packets::ExtInfo { server_sig_algs: Some(NameList::Local(&algs)) };
             s.send(ext)?;
