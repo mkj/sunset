@@ -63,6 +63,8 @@ const fixed_options_hostsig: &[&str] = &[
     SSH_NAME_RSA_SHA256,
     #[cfg(feature = "mldsa")]
     SSH_NAME_MLDSA44_ED25519,
+    #[cfg(feature = "mldsa87")]
+    SSH_NAME_MLDSA87_P384,
 ];
 
 const fixed_options_cipher: &[&str] = &[SSH_NAME_CHAPOLY, SSH_NAME_AES256_CTR];
@@ -714,6 +716,8 @@ impl Kex<Server> {
             SSH_NAME_ED25519,
             #[cfg(feature = "mldsa")]
             SSH_NAME_MLDSA44_ED25519,
+            #[cfg(feature = "mldsa87")]
+            SSH_NAME_MLDSA87_P384,
         ];
         if cfg!(feature = "rsa") {
             // OK unwrap: namelist has capacity
@@ -1243,13 +1247,16 @@ mod tests {
     // This leaks vectors rather than dealing with borrowed Packets
     impl TrafCatcher {
         fn new() -> Self {
-            let traf_in = traffic::TrafIn::new(vec![0u8; 3000].leak());
+            let traf_in =
+                traffic::TrafIn::new(vec![0u8; config::SSH_MAX_PACKET].leak());
             let mut rv = RemoteVersion::new(false);
             rv.consume(b"SSH-2.0-thing\r\n").unwrap();
             rv.version().unwrap();
 
             Self {
-                traf_out: traffic::TrafOut::new(vec![0u8; 3000].leak()),
+                traf_out: traffic::TrafOut::new(
+                    vec![0u8; config::SSH_MAX_PACKET].leak(),
+                ),
                 traf_in,
                 keys: encrypt::KeyState::new_cleartext(),
                 rv,
@@ -1298,6 +1305,14 @@ mod tests {
     fn test_p256_hostkey() {
         for name in fixed_options_kex {
             test_kex_allow(name, SSH_NAME_ECDSA256, crate::KeyType::ECDSA256);
+        }
+    }
+
+    #[cfg(feature = "mldsa87")]
+    #[test]
+    fn test_mldsa87_hostkey() {
+        for name in fixed_options_kex {
+            test_kex_allow(name, SSH_NAME_MLDSA87_P384, crate::KeyType::MLDSA87P384);
         }
     }
 
