@@ -94,6 +94,7 @@ ssh-key = { workspace = true, optional = true }
 embedded-io = { workspace = true, optional = true }
 
 p256 = { version = "0.14", optional = true, default-features = false, features = ["ecdsa"] }
+p384 = { version = "0.14", optional = true, default-features = false, features = ["ecdsa"] }
 ecdsa = { version = "0.17.0", default-features = false, optional = true , features = ["algorithm"]}
 
 [features]
@@ -109,6 +110,8 @@ _ecdsa = ["dep:ecdsa", "ssh-key?/ecdsa"]
 ecdsa256 = ["_ecdsa", "dep:p256", "ssh-key?/p256"]
 # ssh-mldsa44-ed25519
 mldsa = ["dep:ml-dsa", "ssh-key?/mldsa44-ed25519"]
+# ssh-mldsa87-p384
+mldsa87 = ["mldsa", "dep:p384", "ssh-key?/mldsa87-p384"]
 
 # allows conversion to/from OpenSSH key formats
 openssh-key = ["ssh-key", "ssh-key/sha2"]

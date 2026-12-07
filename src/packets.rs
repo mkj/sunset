@@ -340,6 +340,10 @@ pub enum PubKey<'a> {
     #[sshwire(variant = SSH_NAME_MLDSA44_ED25519)]
     MLDSA44Ed25519(MLDSA44Ed25519PubKey<'a>),
 
+    #[cfg(feature = "mldsa87")]
+    #[sshwire(variant = SSH_NAME_MLDSA87_P384)]
+    MLDSA87P384(MLDSA87P384PubKey<'a>),
+
     #[sshwire(unknown)]
     Unknown(Unknown<'a>),
 }
@@ -355,6 +359,8 @@ impl PubKey<'_> {
             PubKey::ECDSA256(_) => Ok(SSH_NAME_ECDSA256),
             #[cfg(feature = "mldsa")]
             PubKey::MLDSA44Ed25519(_) => Ok(SSH_NAME_MLDSA44_ED25519),
+            #[cfg(feature = "mldsa87")]
+            PubKey::MLDSA87P384(_) => Ok(SSH_NAME_MLDSA87_P384),
             PubKey::Unknown(u) => Err(u),
         }
     }
@@ -407,6 +413,17 @@ impl TryFrom<&PubKey<'_>> for ssh_key::PublicKey {
                 Ok(k.into())
             }
 
+            #[cfg(feature = "mldsa87")]
+            PubKey::MLDSA87P384(_) => {
+                let mut blob = [0; 4
+                    + SSH_NAME_MLDSA87_P384.len()
+                    + 4
+                    + mldsa::MLDSA87P384Key::PUBKEY_LEN];
+                let len = sshwire::write_ssh(&mut blob, k)?;
+                ssh_key::PublicKey::from_bytes(&blob[..len])
+                    .map_err(|_| Error::BadKey)
+            }
+
             PubKey::Unknown(u) => {
                 trace!("unsupported {u}");
                 Err(Error::msg("Unsupported OpenSSH key"))
@@ -447,6 +464,35 @@ impl<'de: 'a, 'a> SSHDecode<'de> for MLDSA44Ed25519PubKey<'a> {
 impl<'a> Arbitrary<'a> for MLDSA44Ed25519PubKey<'a> {
     fn arbitrary(u: &mut arbitrary::Unstructured<'a>) -> arbitrary::Result<Self> {
         Ok(Self { key: BinString(u.bytes(mldsa::MLDSA44Ed25519Key::PUBKEY_LEN)?) })
+    }
+}
+
+/// Composite public key (ML-DSA-87 key || string Q).
+#[cfg(feature = "mldsa87")]
+#[derive(Debug, Clone, PartialEq, SSHEncode)]
+pub struct MLDSA87P384PubKey<'a> {
+    pub key: BinString<'a>,
+}
+
+#[cfg(feature = "mldsa87")]
+impl<'de: 'a, 'a> SSHDecode<'de> for MLDSA87P384PubKey<'a> {
+    fn dec<S>(s: &mut S) -> WireResult<Self>
+    where
+        S: SSHSource<'de>,
+    {
+        let key = BinString::dec(s)?;
+        if key.0.len() != mldsa::MLDSA87P384Key::PUBKEY_LEN {
+            trace!("Bad mldsa87-p384 key length {}", key.0.len());
+            return Err(WireError::BadKey);
+        }
+        Ok(Self { key })
+    }
+}
+
+#[cfg(all(feature = "arbitrary", feature = "mldsa87"))]
+impl<'a> Arbitrary<'a> for MLDSA87P384PubKey<'a> {
+    fn arbitrary(u: &mut arbitrary::Unstructured<'a>) -> arbitrary::Result<Self> {
+        Ok(Self { key: BinString(u.bytes(mldsa::MLDSA87P384Key::PUBKEY_LEN)?) })
     }
 }
 
@@ -591,6 +637,10 @@ pub enum Signature<'a> {
     #[sshwire(variant = SSH_NAME_MLDSA44_ED25519)]
     MLDSA44Ed25519(MLDSA44Ed25519Sig<'a>),
 
+    #[cfg(feature = "mldsa87")]
+    #[sshwire(variant = SSH_NAME_MLDSA87_P384)]
+    MLDSA87P384(MLDSA87P384Sig<'a>),
+
     #[sshwire(unknown)]
     Unknown(Unknown<'a>),
 }
@@ -606,6 +656,8 @@ impl<'a> Signature<'a> {
             Signature::ECDSA256(_) => Ok(SSH_NAME_ECDSA256),
             #[cfg(feature = "mldsa")]
             Signature::MLDSA44Ed25519(_) => Ok(SSH_NAME_MLDSA44_ED25519),
+            #[cfg(feature = "mldsa87")]
+            Signature::MLDSA87P384(_) => Ok(SSH_NAME_MLDSA87_P384),
             Signature::Unknown(u) => Err(u),
         }
     }
@@ -625,6 +677,8 @@ impl<'a> Signature<'a> {
             PubKey::ECDSA256(_) => Ok(SSH_NAME_ECDSA256),
             #[cfg(feature = "mldsa")]
             PubKey::MLDSA44Ed25519(_) => Ok(SSH_NAME_MLDSA44_ED25519),
+            #[cfg(feature = "mldsa87")]
+            PubKey::MLDSA87P384(_) => Ok(SSH_NAME_MLDSA87_P384),
             PubKey::Unknown(u) => {
                 warn!("Unknown key type \"{}\"", u);
                 Err(Error::UnknownMethod { kind: "key" })
@@ -641,6 +695,8 @@ impl<'a> Signature<'a> {
             Signature::ECDSA256(_) => Ok(SigType::ECDSA256),
             #[cfg(feature = "mldsa")]
             Signature::MLDSA44Ed25519(_) => Ok(SigType::MLDSA44Ed25519),
+            #[cfg(feature = "mldsa87")]
+            Signature::MLDSA87P384(_) => Ok(SigType::MLDSA87P384),
             Signature::Unknown(u) => {
                 warn!("Unknown signature type \"{}\"", u);
                 Err(Error::UnknownMethod { kind: "signature" })
@@ -668,6 +724,10 @@ impl<'a> From<&'a OwnedSig> for Signature<'a> {
             OwnedSig::MLDSA44Ed25519(s) => {
                 Signature::MLDSA44Ed25519(MLDSA44Ed25519Sig { sig: BinString(s) })
             }
+            #[cfg(feature = "mldsa87")]
+            OwnedSig::MLDSA87P384(s) => {
+                Signature::MLDSA87P384(MLDSA87P384Sig { sig: BinString(s) })
+            }
         }
     }
 }
@@ -686,13 +746,21 @@ pub struct MLDSA44Ed25519Sig<'a> {
     pub sig: BinString<'a>,
 }
 
+/// Composite signature (ML-DSA-87 signature || mpint r || mpint s).
+#[cfg(feature = "mldsa87")]
+#[derive(Debug, SSHEncode, SSHDecode, Clone)]
+#[cfg_attr(feature = "arbitrary", derive(Arbitrary))]
+pub struct MLDSA87P384Sig<'a> {
+    pub sig: BinString<'a>,
+}
+
 #[cfg(feature = "rsa")]
 #[derive(Debug, SSHEncode, SSHDecode, Clone)]
 #[cfg_attr(feature = "arbitrary", derive(Arbitrary))]
 pub struct RSASig<'a> {
     pub sig: BinString<'a>,
 }
-#[cfg(feature = "_ecdsa")]
+#[cfg(any(feature = "_ecdsa", feature = "mldsa87"))]
 #[derive(Debug, SSHEncode, SSHDecode, Clone)]
 #[cfg_attr(feature = "arbitrary", derive(Arbitrary))]
 pub struct ECDSASig<'a> {
