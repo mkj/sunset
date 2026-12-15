@@ -30,7 +30,7 @@ nix = "0.26"
 
 [features]
 rsa = ["sunset/rsa"]
-ecdsa = ["sunset/ecdsa256"]
+ecdsa = ["sunset/ecdsa"]
 tokio = ["sunset-async/tokio"]
 futures-io = ["sunset-async/futures-io"]
 

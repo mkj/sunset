@@ -17,10 +17,14 @@ use arbitrary::Arbitrary;
 
 #[cfg(feature = "ecdsa256")]
 use p256::NistP256;
+#[cfg(feature = "ecdsa384")]
+use p384::NistP384;
 
 use sunset_sshwire_derive::*;
 
 use crate::*;
+#[cfg(feature = "_ecdsa")]
+use ecsig::SunsetEcCurve;
 use namelist::NameList;
 use sign::{OwnedSig, SigType};
 use sshnames::*;
@@ -334,7 +338,11 @@ pub enum PubKey<'a> {
 
     #[cfg(feature = "ecdsa256")]
     #[sshwire(variant = SSH_NAME_ECDSA256)]
-    ECDSA256(ECDSAPubKey<p256::NistP256>),
+    ECDSA256(ECDSAPubKey<NistP256>),
+
+    #[cfg(feature = "ecdsa384")]
+    #[sshwire(variant = SSH_NAME_ECDSA384)]
+    ECDSA384(ECDSAPubKey<NistP384>),
 
     #[cfg(feature = "mldsa")]
     #[sshwire(variant = SSH_NAME_MLDSA44_ED25519)]
@@ -357,6 +365,8 @@ impl PubKey<'_> {
             PubKey::RSA(_) => Ok(SSH_NAME_RSA),
             #[cfg(feature = "ecdsa256")]
             PubKey::ECDSA256(_) => Ok(SSH_NAME_ECDSA256),
+            #[cfg(feature = "ecdsa384")]
+            PubKey::ECDSA384(_) => Ok(SSH_NAME_ECDSA384),
             #[cfg(feature = "mldsa")]
             PubKey::MLDSA44Ed25519(_) => Ok(SSH_NAME_MLDSA44_ED25519),
             #[cfg(feature = "mldsa87")]
@@ -395,14 +405,13 @@ impl TryFrom<&PubKey<'_>> for ssh_key::PublicKey {
 
             #[cfg(feature = "ecdsa256")]
             PubKey::ECDSA256(k) => {
-                // TODO can simplify once ecdsa crate isn't rc
-                let k = ssh_key::public::EcdsaPublicKey::NistP256(
-                    k.key
-                        .to_sec1_point(false)
-                        .as_bytes()
-                        .try_into()
-                        .map_err(|_| Error::BadKex)?,
-                );
+                let k = ssh_key::public::EcdsaPublicKey::from(&k.key);
+                Ok(k.into())
+            }
+
+            #[cfg(feature = "ecdsa384")]
+            PubKey::ECDSA384(k) => {
+                let k = ssh_key::public::EcdsaPublicKey::from(&k.key);
                 Ok(k.into())
             }
 
@@ -562,31 +571,27 @@ impl Arbitrary<'_> for RSAPubKey {
 
 #[cfg(feature = "_ecdsa")]
 #[derive(Clone, PartialEq)]
-pub struct ECDSAPubKey<C: ecdsa::EcdsaCurve + ecdsa::elliptic_curve::CurveArithmetic>
-{
+pub struct ECDSAPubKey<C: SunsetEcCurve> {
     pub key: ecdsa::VerifyingKey<C>,
 }
 
 #[cfg(feature = "_ecdsa")]
-const ECDSA_ID_NISTP256: &str = "nistp256";
-
-#[cfg(feature = "ecdsa256")]
-impl SSHEncode for ECDSAPubKey<NistP256> {
+impl<C: SunsetEcCurve> SSHEncode for ECDSAPubKey<C> {
     fn enc(&self, s: &mut dyn SSHSink) -> WireResult<()> {
-        ECDSA_ID_NISTP256.enc(s)?;
+        C::IDENTIFIER.enc(s)?;
         let pt = self.key.to_sec1_point(false);
         BinString(pt.as_bytes()).enc(s)
     }
 }
 
-#[cfg(feature = "ecdsa256")]
-impl<'de> SSHDecode<'de> for ECDSAPubKey<NistP256> {
+#[cfg(feature = "_ecdsa")]
+impl<'de, C: SunsetEcCurve> SSHDecode<'de> for ECDSAPubKey<C> {
     fn dec<S>(s: &mut S) -> WireResult<Self>
     where
         S: SSHSource<'de>,
     {
         let name: &str = SSHDecode::dec(s)?;
-        if name != ECDSA_ID_NISTP256 {
+        if name != C::IDENTIFIER {
             trace!("Wrong ecdsa name {name}");
             return Err(WireError::BadKey);
         }
@@ -600,15 +605,15 @@ impl<'de> SSHDecode<'de> for ECDSAPubKey<NistP256> {
     }
 }
 
-#[cfg(feature = "ecdsa256")]
-impl Debug for ECDSAPubKey<p256::NistP256> {
+#[cfg(feature = "_ecdsa")]
+impl<C: SunsetEcCurve> Debug for ECDSAPubKey<C> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("ECDSAPubKey<p256>").finish_non_exhaustive()
+        write!(f, "ECDSAPubKey {{ {}, ... }}", C::IDENTIFIER)
     }
 }
 
-#[cfg(all(feature = "arbitrary", feature = "ecdsa256"))]
-impl Arbitrary<'_> for ECDSAPubKey<NistP256> {
+#[cfg(all(feature = "arbitrary", feature = "_ecdsa"))]
+impl<C: SunsetEcCurve> Arbitrary<'_> for ECDSAPubKey<C> {
     fn arbitrary(u: &mut arbitrary::Unstructured) -> arbitrary::Result<Self> {
         let key = ecdsa::VerifyingKey::from_sec1_bytes(
             arbitrary::Arbitrary::arbitrary(u)?,
@@ -633,6 +638,10 @@ pub enum Signature<'a> {
     #[sshwire(variant = SSH_NAME_ECDSA256)]
     ECDSA256(Blob<ECDSASig<'a>>),
 
+    #[cfg(feature = "ecdsa384")]
+    #[sshwire(variant = SSH_NAME_ECDSA384)]
+    ECDSA384(Blob<ECDSASig<'a>>),
+
     #[cfg(feature = "mldsa")]
     #[sshwire(variant = SSH_NAME_MLDSA44_ED25519)]
     MLDSA44Ed25519(MLDSA44Ed25519Sig<'a>),
@@ -654,6 +663,8 @@ impl<'a> Signature<'a> {
             Signature::RSA(_) => Ok(SSH_NAME_RSA_SHA256),
             #[cfg(feature = "ecdsa256")]
             Signature::ECDSA256(_) => Ok(SSH_NAME_ECDSA256),
+            #[cfg(feature = "ecdsa384")]
+            Signature::ECDSA384(_) => Ok(SSH_NAME_ECDSA384),
             #[cfg(feature = "mldsa")]
             Signature::MLDSA44Ed25519(_) => Ok(SSH_NAME_MLDSA44_ED25519),
             #[cfg(feature = "mldsa87")]
@@ -675,6 +686,8 @@ impl<'a> Signature<'a> {
             PubKey::RSA(_) => Ok(SSH_NAME_RSA_SHA256),
             #[cfg(feature = "ecdsa256")]
             PubKey::ECDSA256(_) => Ok(SSH_NAME_ECDSA256),
+            #[cfg(feature = "ecdsa384")]
+            PubKey::ECDSA384(_) => Ok(SSH_NAME_ECDSA384),
             #[cfg(feature = "mldsa")]
             PubKey::MLDSA44Ed25519(_) => Ok(SSH_NAME_MLDSA44_ED25519),
             #[cfg(feature = "mldsa87")]
@@ -693,6 +706,8 @@ impl<'a> Signature<'a> {
             Signature::RSA(_) => Ok(SigType::RSA),
             #[cfg(feature = "ecdsa256")]
             Signature::ECDSA256(_) => Ok(SigType::ECDSA256),
+            #[cfg(feature = "ecdsa384")]
+            Signature::ECDSA384(_) => Ok(SigType::ECDSA384),
             #[cfg(feature = "mldsa")]
             Signature::MLDSA44Ed25519(_) => Ok(SigType::MLDSA44Ed25519),
             #[cfg(feature = "mldsa87")]
@@ -717,6 +732,11 @@ impl<'a> From<&'a OwnedSig> for Signature<'a> {
             }
             #[cfg(feature = "ecdsa256")]
             OwnedSig::ECDSA256 { r, s } => Signature::ECDSA256(Blob(ECDSASig {
+                r: sshwire::Mpint::new(r),
+                s: sshwire::Mpint::new(s),
+            })),
+            #[cfg(feature = "ecdsa384")]
+            OwnedSig::ECDSA384 { r, s } => Signature::ECDSA384(Blob(ECDSASig {
                 r: sshwire::Mpint::new(r),
                 s: sshwire::Mpint::new(s),
             })),

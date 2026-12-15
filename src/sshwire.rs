@@ -534,6 +534,17 @@ impl<'a> Mpint<'a> {
         }
         Mpint(b)
     }
+
+    /// Convert to a fixed array, left padded with zeroes.
+    ///
+    /// Fails if it is too large.
+    pub fn fixed_bytes<const N: usize>(&self) -> Result<[u8; N]> {
+        let pad =
+            N.checked_sub(self.0.len()).ok_or_else(|| error::NoRoom.build())?;
+        let mut b = [0; N];
+        b[pad..].copy_from_slice(self.0);
+        Ok(b)
+    }
 }
 
 impl<'a> AsRef<[u8]> for Mpint<'a> {
@@ -771,6 +782,12 @@ pub trait SSHWireDigestUpdate {
 }
 
 impl SSHWireDigestUpdate for sha2::Sha256 {
+    fn digest_update(&mut self, data: &[u8]) {
+        self.update(data)
+    }
+}
+
+impl SSHWireDigestUpdate for sha2::Sha384 {
     fn digest_update(&mut self, data: &[u8]) {
         self.update(data)
     }

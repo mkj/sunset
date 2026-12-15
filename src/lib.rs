@@ -29,6 +29,8 @@ pub mod namelist;
 pub mod event;
 
 mod conn;
+#[cfg(feature = "_ecdsa")]
+mod ecsig;
 mod encrypt;
 mod ident;
 mod kex;
@@ -87,6 +89,8 @@ pub use ed25519_dalek;
 pub use ecdsa;
 #[cfg(feature = "ecdsa256")]
 pub use p256;
+#[cfg(feature = "ecdsa384")]
+pub use p384;
 
 #[cfg(feature = "rsa")]
 pub use rsa;

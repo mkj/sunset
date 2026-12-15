@@ -35,8 +35,10 @@ pub const SSH_NAME_RSA_SHA256: &str = "rsa-sha2-256";
 ///
 /// Signature format `ssh-rsa` using SHA1 is deprecated and not supported by Sunset.
 pub const SSH_NAME_RSA: &str = "ssh-rsa";
-/// [RFC5656](https://tools.ietf.org/html/rfc5656)
+/// [RFC5656](https://tools.ietf.org/html/rfc5656) `nistp256`
 pub const SSH_NAME_ECDSA256: &str = "ecdsa-sha2-nistp256";
+/// [RFC5656](https://tools.ietf.org/html/rfc5656) `nistp384`
+pub const SSH_NAME_ECDSA384: &str = "ecdsa-sha2-nistp384";
 /// [draft-ietf-sshm-composite-sigs](https://datatracker.ietf.org/doc/draft-ietf-sshm-composite-sigs/)
 pub const SSH_NAME_MLDSA44_ED25519: &str = "ssh-mldsa44-ed25519";
 /// [draft-ietf-sshm-composite-sigs](https://datatracker.ietf.org/doc/draft-ietf-sshm-composite-sigs/)

@@ -196,11 +196,10 @@ impl MLDSA87P384Key {
     /// Length of M' = Prefix || Label || len(ctx) || ctx || SHA512(M).
     const MESSAGE_LEN: usize = PREFIX.len() + Self::LABEL.len() + 1 + 64;
 
-    /// Creates a key from an ML-DSA-87 seed and big-endian P-384 scalar `d`.
-    pub(crate) fn new(mldsa_seed: &[u8; 32], d: &[u8]) -> Result<Self> {
-        let mut padded = Zeroizing::new(p384::FieldBytes::default());
-        sign::copy_right_aligned(d, &mut padded).map_err(|_| Error::BadKey)?;
-        let d = p384::SecretKey::from_bytes(&padded).map_err(|_| Error::BadKey)?;
+    // /// Creates a key from an ML-DSA-87 seed and P-384 scalar `d`.
+    pub(crate) fn new(mldsa_seed: &[u8; 32], d: &Mpint) -> Result<Self> {
+        let d =
+            p384::SecretKey::from_slice(d.as_ref()).map_err(|_| Error::BadKey)?;
         Ok(Self::from_parts(mldsa_seed, d.into()))
     }
 
@@ -316,14 +315,10 @@ impl MLDSA87P384Key {
         if rs_len != rs.len() {
             return Err(Error::BadSig);
         }
-        let mut pad_r = p384::FieldBytes::default();
-        let mut pad_s = p384::FieldBytes::default();
-        sign::copy_right_aligned(r.as_ref(), &mut pad_r)
-            .map_err(|_| Error::BadSig)?;
-        sign::copy_right_aligned(s.as_ref(), &mut pad_s)
-            .map_err(|_| Error::BadSig)?;
-        let ecdsa_sig = p384::ecdsa::Signature::from_scalars(pad_r, pad_s)
-            .map_err(|_| Error::BadSig)?;
+        let r = r.fixed_bytes().map_err(|_| Error::BadSig)?;
+        let s = s.fixed_bytes().map_err(|_| Error::BadSig)?;
+        let ecdsa_sig =
+            p384::ecdsa::Signature::from_scalars(r, s).map_err(|_| Error::BadSig)?;
         let ecdsa_ok = q.verify(&m, &ecdsa_sig).is_ok();
 
         if mldsa_ok && ecdsa_ok {
@@ -361,7 +356,7 @@ impl<'de> SSHDecode<'de> for MLDSA87P384Key {
         S: SSHSource<'de>,
     {
         let Blob(k) = Blob::<MLDSA87P384Private>::dec(s)?;
-        Self::new(k.mldsa_seed, k.d.as_ref()).map_err(|_| WireError::BadKey)
+        Self::new(k.mldsa_seed, &k.d).map_err(|_| WireError::BadKey)
     }
 }
 
@@ -477,7 +472,8 @@ mod tests_mldsa87 {
 
     fn example_key() -> Key {
         let (mldsa_seed, d) = EXAMPLE_SEED.split_at(32);
-        Key::new(mldsa_seed.try_into().unwrap(), d).unwrap()
+        let d = Mpint::new(d);
+        Key::new(mldsa_seed.try_into().unwrap(), &d).unwrap()
     }
 
     #[cfg(all(feature = "openssh-key", feature = "alloc"))]

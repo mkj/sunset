@@ -105,9 +105,12 @@ backtrace = ["snafu/backtrace"]
 rsa = ["dep:rsa", "ssh-key?/rsa"]
 mlkem = ["dep:ml-kem"]
 
-_ecdsa = ["dep:ecdsa", "ssh-key?/ecdsa"]
+# Supported ecdsa key types
+ecdsa = ["ecdsa256", "ecdsa384"]
 # ecdsa-sha2-nistp256
 ecdsa256 = ["_ecdsa", "dep:p256", "ssh-key?/p256"]
+# ecdsa-sha2-nistp384
+ecdsa384 = ["_ecdsa", "dep:p384", "ssh-key?/p384"]
 # ssh-mldsa44-ed25519
 mldsa = ["dep:ml-dsa", "ssh-key?/mldsa44-ed25519"]
 # ssh-mldsa87-p384
@@ -123,6 +126,9 @@ arbitrary = ["dep:arbitrary", "std"]
 # Allocate larger buffers for things such as usernames.
 # See config.rs for details
 larger = []
+
+# Implementation detail
+_ecdsa = ["dep:ecdsa", "ssh-key?/ecdsa"]
 
 [dev-dependencies]
 anyhow = { version = "1.0" }
