@@ -47,6 +47,15 @@ pub enum CliEvent<'g, 'a> {
     SessionOpened(CliSessionOpener<'g, 'a>),
     /// Remote process exited
     SessionExit(CliSessionExit<'g>),
+    /// The server's answer to [`Runner::remote_forward()`].
+    ///
+    /// On success `port` is the port the server listens on. Needs no response.
+    RemoteForward {
+        port: u16,
+        success: bool,
+    },
+    /// A connection to a forwarded port.
+    ForwardedTcpip(CliForwardedTcpip<'g, 'a>),
     /// The peer sent a disconnect message, ending the connection.
     Disconnected(Disconnected<'g>),
 
@@ -73,6 +82,8 @@ impl Debug for CliEvent<'_, '_> {
             Self::Authenticated => "Authenticated",
             Self::SessionOpened(_) => "SessionOpened",
             Self::SessionExit(_) => "SessionExit",
+            Self::RemoteForward { .. } => "RemoteForward",
+            Self::ForwardedTcpip(_) => "ForwardedTcpip",
             Self::AgentSign(_) => "AgentSign",
             Self::Banner(_) => "Banner",
             Self::Disconnected(_) => "Disconnected",
@@ -166,6 +177,49 @@ impl CheckHostkey<'_, '_> {
     }
 }
 
+/// A connection to a port forwarded with [`Runner::remote_forward()`].
+///
+/// Once accepted, data is exchanged on the returned channel like on a session
+/// channel. The application must read it and finally call
+/// [`Runner::channel_done()`].
+pub struct CliForwardedTcpip<'g, 'a> {
+    runner: &'g mut CliRunner<'a>,
+    num: ChanNum,
+}
+
+impl CliForwardedTcpip<'_, '_> {
+    /// The address that was connected to, as reported by the server.
+    pub fn address(&self) -> Result<&str> {
+        self.runner.fetch_forwarded_tcpip()?.address.to_str()
+    }
+
+    /// The forwarded port that was connected to.
+    pub fn port(&self) -> Result<u32> {
+        Ok(self.runner.fetch_forwarded_tcpip()?.port)
+    }
+
+    /// The address of the connecting host, as reported by the server.
+    pub fn origin(&self) -> Result<&str> {
+        self.runner.fetch_forwarded_tcpip()?.origin.to_str()
+    }
+
+    /// The port of the connecting host, as reported by the server.
+    pub fn origin_port(&self) -> Result<u32> {
+        Ok(self.runner.fetch_forwarded_tcpip()?.origin_port)
+    }
+
+    pub fn accept(self) -> Result<ChanHandle> {
+        self.runner.resume_forwarded_tcpip(self.num, None)?;
+        Ok(ChanHandle(self.num))
+    }
+
+    /// Does not need to be called explicitly. A connection that isn't accepted
+    /// is rejected by the next [`Runner::progress()`].
+    pub fn reject(self, reason: ChanFail) -> Result<()> {
+        self.runner.resume_forwarded_tcpip(self.num, Some(reason))
+    }
+}
+
 /// The peer sent `SSH_MSG_DISCONNECT`; the connection is over.
 pub struct Disconnected<'a>(pub(crate) packets::Disconnect<'a>);
 
@@ -214,12 +268,16 @@ pub(crate) enum CliEventId {
     Authenticated,
     SessionOpened(ChanNum),
     SessionExit,
+    RemoteForward {
+        port: u16,
+        success: bool,
+    },
+    ForwardedTcpip(ChanNum),
     Banner,
     Disconnected,
     #[expect(unused)]
     Defunct,
     // TODO:
-    // OpenTCPForwarded (new session)
     // TCPDirectOpened (response)
 }
 
@@ -242,6 +300,12 @@ impl CliEventId {
             Self::Authenticated => Ok(CliEvent::Authenticated),
             Self::SessionOpened(h) => {
                 Ok(CliEvent::SessionOpened(runner.cli_session_opener(h)?))
+            }
+            Self::RemoteForward { port, success } => {
+                Ok(CliEvent::RemoteForward { port, success })
+            }
+            Self::ForwardedTcpip(num) => {
+                Ok(CliEvent::ForwardedTcpip(CliForwardedTcpip { runner, num }))
             }
             // (Self::Banner, Packet::UserauthBanner(p)) => {
             //     CliEvent::Banner { banner: p.message, language: p.lang }
@@ -267,6 +331,7 @@ impl CliEventId {
             Self::Authenticated
             | Self::SessionOpened(_)
             | Self::SessionExit
+            | Self::RemoteForward { .. }
             | Self::Banner
             | Self::Disconnected
             | Self::Defunct => false,
@@ -274,7 +339,8 @@ impl CliEventId {
             | Self::Username
             | Self::Password
             | Self::Pubkey
-            | Self::AgentSign => true,
+            | Self::AgentSign
+            | Self::ForwardedTcpip(_) => true,
         }
     }
 }

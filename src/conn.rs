@@ -542,14 +542,30 @@ impl<CS: CliServ> Conn<CS> {
                     s.send(packets::RequestFailure {})?;
                 }
             }
-            Packet::RequestSuccess(_p) => {
-                trace!("Got global request success")
+            Packet::RequestSuccess(p) => {
+                let port = match p {
+                    packets::RequestSuccess::TcpPort(t) => Some(t.port),
+                    packets::RequestSuccess::SuccessEmpty => None,
+                };
+                disp.event = self.global_reply(true, port)?;
             }
             Packet::RequestFailure(_) => {
-                trace!("Got global request failure")
+                disp.event = self.global_reply(false, None)?;
             }
         };
         Ok(disp)
+    }
+
+    /// Handles a reply to one of our global requests
+    fn global_reply(
+        &mut self,
+        success: bool,
+        bound_port: Option<u32>,
+    ) -> Result<DispatchEvent> {
+        let r = self.channels.forwards.reply(success, bound_port)?;
+        Ok(r.map_or(DispatchEvent::None, |(port, success)| {
+            DispatchEvent::CliEvent(CliEventId::RemoteForward { port, success })
+        }))
     }
 
     pub(crate) fn fetch_disconnect<'p>(
@@ -565,6 +581,43 @@ impl<CS: CliServ> Conn<CS> {
 }
 
 impl Conn<Client> {
+    pub(crate) fn remote_forward(
+        &mut self,
+        address: &str,
+        port: u16,
+        s: &mut TrafSend,
+    ) -> Result<()> {
+        if !matches!(self.state, ConnState::Authed) {
+            return error::BadUsage.fail();
+        }
+        self.channels.forwards.request(address, port, s)
+    }
+
+    pub(crate) fn cancel_remote_forward(
+        &mut self,
+        address: &str,
+        port: u16,
+        s: &mut TrafSend,
+    ) -> Result<()> {
+        if !matches!(self.state, ConnState::Authed) {
+            return error::BadUsage.fail();
+        }
+        self.channels.forwards.cancel(address, port, s)
+    }
+
+    pub(crate) fn fetch_forwarded_tcpip<'p>(
+        &self,
+        payload: &'p [u8],
+    ) -> Result<packets::ForwardedTcpip<'p>> {
+        match self.packet(payload)? {
+            Packet::ChannelOpen(packets::ChannelOpen {
+                ty: packets::ChannelOpenType::ForwardedTcpip(f),
+                ..
+            }) => Ok(f),
+            _ => Error::bug(),
+        }
+    }
+
     pub(crate) fn cliauth(&self) -> Result<&CliAuth> {
         let cli = self.client()?;
         Ok(&cli.auth)

@@ -15,6 +15,7 @@ use crate::{runner::set_waker, *};
 use config::*;
 use conn::DispatchEvent;
 use event::{CliEventId, ServEventId};
+use forward::Forwards;
 use packets::{
     ChannelData, ChannelDataExt, ChannelOpen, ChannelOpenType, ChannelReqType,
     ChannelRequest, Packet,
@@ -27,11 +28,12 @@ use traffic::TrafSend;
 pub(crate) struct Channels {
     ch: [Option<Channel>; config::MAX_CHANNELS],
     is_client: bool,
+    pub(crate) forwards: Forwards,
 }
 
 impl Channels {
     pub fn new(is_client: bool) -> Self {
-        Channels { ch: Default::default(), is_client }
+        Channels { ch: Default::default(), is_client, forwards: Forwards::new() }
     }
 
     pub fn open<'b>(
@@ -359,10 +361,13 @@ impl Channels {
                 trace!("dispatch not server");
                 return Err(error::SSHProto.build().into());
             }
-            ChannelOpenType::ForwardedTcpip(_) => {
-                // TODO implement it
-                debug!("Rejecting forwarded tcp");
-                return Err(ChanFail::SSH_OPEN_UNKNOWN_CHANNEL_TYPE.into());
+            // RFC4254 requires rejecting ports we did not ask to forward.
+            // A server never asks.
+            ChannelOpenType::ForwardedTcpip(f)
+                if !self.forwards.is_forwarded(f.port) =>
+            {
+                debug!("Rejecting forwarded tcp for port {}", f.port);
+                return Err(ChanFail::SSH_OPEN_ADMINISTRATIVELY_PROHIBITED.into());
             }
             ChannelOpenType::DirectTcpip(_) => {
                 // TODO implement it
@@ -383,7 +388,9 @@ impl Channels {
                     num: ch.num(),
                 }))
             }
-            // ChannelOpenType::ForwardedTcpip(t) => b.open_tcp_forwarded(handle, t),
+            ChannelOpenType::ForwardedTcpip(_) => {
+                Ok(DispatchEvent::CliEvent(CliEventId::ForwardedTcpip(ch.num())))
+            }
             // ChannelOpenType::DirectTcpip(t) => b.open_tcp_direct(handle, t),
             _ => {
                 // Checked above
