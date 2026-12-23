@@ -30,6 +30,7 @@ pub mod event;
 
 mod conn;
 mod encrypt;
+mod forward;
 mod ident;
 mod kex;
 #[cfg(feature = "mldsa")]

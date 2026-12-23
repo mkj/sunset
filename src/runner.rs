@@ -15,6 +15,9 @@ use traffic::{TrafIn, TrafOut};
 
 use conn::{CliServ, Conn, DispatchEvent, Dispatched};
 
+#[cfg(test)]
+mod forward_tests;
+
 pub(crate) type ServRunner<'a> = Runner<'a, server::Server>;
 pub(crate) type CliRunner<'a> = Runner<'a, client::Client>;
 
@@ -81,6 +84,47 @@ impl<'a> Runner<'a, client::Client> {
     pub fn term_break(&mut self, chan: &ChanHandle, length: u32) -> Result<()> {
         let mut s = self.traf_out.sender(&mut self.keys);
         self.conn.channels.term_break(chan.0, length, &mut s)
+    }
+
+    /// Ask the server to listen on `address` and `port`, and to forward
+    /// connections made there
+    /// ([RFC4254](https://datatracker.ietf.org/doc/html/rfc4254#section-7)).
+    ///
+    /// Only valid after [`CliEvent::Authenticated`]. The server's answer
+    /// arrives as [`CliEvent::RemoteForward`], each connection as
+    /// [`CliEvent::ForwardedTcpip`]. A `port` of 0 lets the server choose one.
+    ///
+    /// `address` is interpreted by the server, `"localhost"` limits
+    /// connections to the server itself. A server may ignore it.
+    ///
+    /// May fail with `BusySend` during a key exchange, retry after
+    /// transport progress. At most
+    /// [`MAX_FORWARDS`](config::MAX_FORWARDS) ports can be forwarded.
+    pub fn remote_forward(&mut self, address: &str, port: u16) -> Result<()> {
+        let mut s = self.traf_out.sender(&mut self.keys);
+        self.conn.remote_forward(address, port, &mut s)?;
+        self.wake();
+        Ok(())
+    }
+
+    /// Ask the server to stop forwarding a port.
+    ///
+    /// Takes the same `address` as [`remote_forward()`](Self::remote_forward),
+    /// and the port reported by [`CliEvent::RemoteForward`].
+    /// Connections may still arrive until the server has processed the request.
+    /// Channels that are already open are not affected.
+    pub fn cancel_remote_forward(&mut self, address: &str, port: u16) -> Result<()> {
+        let mut s = self.traf_out.sender(&mut self.keys);
+        self.conn.cancel_remote_forward(address, port, &mut s)?;
+        self.wake();
+        Ok(())
+    }
+
+    pub(crate) fn fetch_forwarded_tcpip(
+        &self,
+    ) -> Result<packets::ForwardedTcpip<'_>> {
+        let (payload, _seq) = self.traf_in.payload().trap()?;
+        self.conn.fetch_forwarded_tcpip(payload)
     }
 
     pub(crate) fn fetch_cli_session_exit(&mut self) -> Result<CliSessionExit<'_>> {
@@ -315,6 +359,19 @@ impl<'a, CS: CliServ> Runner<'a, CS> {
         // Any previous Event must have been dropped to be able to call progress()
         // again, since it borrows from Runner. We can check if it was dropped
         // without a required response, or complete the payload handling otherwise.
+
+        // Ignoring a forwarded connection rejects it. The event can't do that
+        // with Drop, CliEvent would then keep the Runner borrowed until the end
+        // of its scope.
+        if let DispatchEvent::CliEvent(CliEventId::ForwardedTcpip(num)) =
+            self.resume_event
+        {
+            self.resume_forwarded_tcpip(
+                num,
+                Some(ChanFail::SSH_OPEN_ADMINISTRATIVELY_PROHIBITED),
+            )?;
+        }
+
         let prev = self.resume_event.take();
         if prev.needs_resume() {
             // Events that need a response would have cleared runner.resume_event in their
@@ -894,6 +951,19 @@ impl<'a, CS: CliServ> Runner<'a, CS> {
     fn set_extra_resume(&mut self, event: DispatchEvent) {
         debug_assert!(self.extra_resume_event.is_none());
         self.extra_resume_event = event;
+    }
+
+    // Not in the client impl, progress() uses it to reject.
+    pub(crate) fn resume_forwarded_tcpip(
+        &mut self,
+        num: ChanNum,
+        failure: Option<ChanFail>,
+    ) -> Result<()> {
+        self.resume(&DispatchEvent::CliEvent(CliEventId::ForwardedTcpip(num)));
+        let mut s = self.traf_out.sender(&mut self.keys);
+        self.conn.channels.resume_open(num, failure, &mut s)?;
+        self.wake();
+        Ok(())
     }
 
     /// Complete an event and check that it matches.

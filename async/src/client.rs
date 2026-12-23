@@ -72,6 +72,38 @@ impl<'a> SSHClient<'a> {
     }
 }
 
+impl SSHClient<'_> {
+    /// Ask the server to forward a port. See [`Runner::remote_forward()`].
+    ///
+    /// Must not be called while holding a [`ProgressHolder`] (deadlock).
+    pub async fn remote_forward(&self, address: &str, port: u16) -> Result<()> {
+        self.sunset.with_runner(|r| r.remote_forward(address, port)).await
+    }
+
+    /// Stop forwarding a port. See [`Runner::cancel_remote_forward()`].
+    ///
+    /// Must not be called while holding a [`ProgressHolder`] (deadlock).
+    pub async fn cancel_remote_forward(
+        &self,
+        address: &str,
+        port: u16,
+    ) -> Result<()> {
+        self.sunset.with_runner(|r| r.cancel_remote_forward(address, port)).await
+    }
+
+    /// Returns a [`ChanInOut`] for a forwarded connection.
+    ///
+    /// `ch` is the [`ChanHandle`] returned after accepting a
+    /// [`CliEvent::ForwardedTcpip`] event.
+    ///
+    /// Call this promptly, incoming data on the connection waits for it.
+    ///
+    /// Must not be called while holding a [`ProgressHolder`] (deadlock).
+    pub async fn forwarded_channel(&self, ch: ChanHandle) -> Result<ChanInOut<'_>> {
+        Ok(ChanInOut::new(self.sunset.add_channel(ch).await?))
+    }
+}
+
 #[cfg(feature = "alloc")]
 impl SSHClient<'static> {
     pub fn new_owned() -> Self {

@@ -341,6 +341,9 @@ impl CmdlineClient {
                         trace!("break defunct");
                         break Ok::<_, Error>(());
                     }
+                    // Forwarding is never requested
+                    CliEvent::RemoteForward { .. } => (),
+                    CliEvent::ForwardedTcpip(_) => (),
                     CliEvent::PollAgain => (),
                 }
             }
