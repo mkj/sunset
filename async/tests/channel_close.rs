@@ -202,3 +202,47 @@ async fn reply_after_peer_eof() {
     };
     run(&server, &client, shells, authed, opened, body).await;
 }
+
+/// Data that arrives before a channel is taken with stdio() waits for it,
+/// and progress() keeps working meanwhile.
+#[tokio::test]
+async fn data_before_stdio() {
+    let server = SSHServer::new_owned();
+    let client = SSHClient::new_owned();
+    let (shells, mut shell) = unbounded_channel();
+    let (authed, mut authed_rx) = unbounded_channel();
+    let (opened, mut opened_rx) = unbounded_channel();
+    let (sent, mut sent_rx) = unbounded_channel();
+
+    let server_session = async {
+        let mut first = server.stdio(shell.recv().await.unwrap()).await.unwrap();
+        let second = shell.recv().await.unwrap();
+        sent_rx.recv().await.unwrap();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        // Sending wakes the server's progress loop
+        first.write_all(b"x").await.unwrap();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let mut io = server.stdio(second).await.unwrap();
+        assert_eq!(read_to_eof(&mut io).await, b"early");
+    };
+
+    let client_session = async {
+        authed_rx.recv().await.unwrap();
+        let (_first, _ext) = client.open_session_nopty().await.unwrap();
+        opened_rx.recv().await.unwrap();
+        let (mut io, _ext) = client.open_session_nopty().await.unwrap();
+        opened_rx.recv().await.unwrap();
+        io.write_all(b"early").await.unwrap();
+        io.send_eof().await.unwrap();
+        sent.send(()).unwrap();
+        std::future::pending::<()>().await;
+    };
+
+    let body = async {
+        tokio::select! {
+            _ = server_session => {}
+            _ = client_session => {}
+        }
+    };
+    run(&server, &client, shells, authed, opened, body).await;
+}
