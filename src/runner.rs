@@ -51,6 +51,10 @@ pub struct Runner<'a, CS: conn::CliServ> {
     // The Event handler can set extra_resume_event which will cause that
     // event to be emitted on the next .progress() call.
     extra_resume_event: DispatchEvent,
+    // Set while the current event refers to the incoming payload. Events from
+    // extra_resume_event or conn.progress() don't, and completing them must
+    // not release a packet that has arrived since.
+    payload_held: bool,
 }
 
 impl<CS: CliServ> core::fmt::Debug for Runner<'_, CS> {
@@ -306,6 +310,7 @@ impl<'a, CS: CliServ> Runner<'a, CS> {
             closed_input: false,
             resume_event: DispatchEvent::None,
             extra_resume_event: DispatchEvent::None,
+            payload_held: false,
         }
     }
 
@@ -332,7 +337,7 @@ impl<'a, CS: CliServ> Runner<'a, CS> {
 
         // Previous event payload is complete
         if prev.is_event() {
-            self.traf_in.done_payload();
+            self.release_payload();
         }
 
         // Try moving packets from the deferred queue to the
@@ -358,6 +363,7 @@ impl<'a, CS: CliServ> Runner<'a, CS> {
         if let Some((payload, seq)) = self.traf_in.payload() {
             let mut s = self.traf_out.sender(&mut self.keys);
             disp = self.conn.handle_payload(payload, seq, &mut s)?;
+            self.payload_held = disp.event.is_event();
 
             match disp.event {
                 DispatchEvent::Data(data_in) => {
@@ -900,7 +906,14 @@ impl<'a, CS: CliServ> Runner<'a, CS> {
     fn resume(&mut self, expect: &DispatchEvent) {
         let prev_event = self.resume_event.take();
         self.check_resume_inner(expect, &prev_event);
-        self.traf_in.done_payload();
+        self.release_payload();
+    }
+
+    /// Releases the payload that the current event refers to, if any.
+    fn release_payload(&mut self) {
+        if core::mem::take(&mut self.payload_held) {
+            self.traf_in.done_payload();
+        }
     }
 
     /// Complete an event without checking that it matches.
@@ -909,7 +922,7 @@ impl<'a, CS: CliServ> Runner<'a, CS> {
     fn resume_nocheck(&mut self) {
         let prev_event = self.resume_event.take();
         debug_assert!(prev_event.is_event());
-        self.traf_in.done_payload();
+        self.release_payload();
     }
 
     fn check_resume(&self, expect: &DispatchEvent) {
