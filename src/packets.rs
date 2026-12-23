@@ -779,50 +779,51 @@ pub struct GlobalRequest<'a> {
 #[derive(Debug, SSHEncode, SSHDecode)]
 #[cfg_attr(feature = "arbitrary", derive(Arbitrary))]
 pub enum GlobalRequestMethod<'a> {
-    // #[sshwire(variant = "tcpip-forward")]
-    // TcpipForward(TcipForward<'a>),
-    // #[sshwire(variant = "cancel-tcpip-forward")]
-    // CancelTcpipForward(CancelTcpipForward<'a>),
+    #[sshwire(variant = "tcpip-forward")]
+    TcpipForward(TcpipForward<'a>),
+    #[sshwire(variant = "cancel-tcpip-forward")]
+    CancelTcpipForward(TcpipForward<'a>),
     #[sshwire(unknown)]
     Unknown(Unknown<'a>),
 }
 
-// pub struct TcpipForward<'a> {
-//     pub address: TextString<'a>,
-//     pub port: u32,
-// }
-
-// pub struct CancelTcpipForward<'a> {
-//     pub address: TextString<'a>,
-//     pub port: u32,
-// }
+/// The address and port of a `tcpip-forward` or `cancel-tcpip-forward` request
+#[derive(Debug, SSHEncode, SSHDecode)]
+#[cfg_attr(feature = "arbitrary", derive(Arbitrary))]
+pub struct TcpipForward<'a> {
+    pub address: TextString<'a>,
+    pub port: u32,
+}
 
 #[derive(Debug, SSHEncode, Clone)]
 #[cfg_attr(feature = "arbitrary", derive(Arbitrary))]
 #[sshwire(no_variant_names)]
 pub enum RequestSuccess {
     SuccessEmpty,
-    // TcpPort(TcpPort),
+    /// Reply to a `tcpip-forward` request for port 0
+    TcpPort(TcpPort),
 }
 
 impl<'de> SSHDecode<'de> for RequestSuccess {
-    fn dec<S>(_s: &mut S) -> WireResult<Self>
+    fn dec<S>(s: &mut S) -> WireResult<Self>
     where
         S: SSHSource<'de>,
     {
-        // if s.ctx().last_req_port {
-        //     Ok(Self::TcpPort(TcpPort::dec(s)?))
-        // } else {
-        //     Ok(Self::SuccessEmpty)
-        // }
-        Ok(Self::SuccessEmpty)
+        // Decided by length rather than by the request, so that
+        // a packet can be parsed again without that state.
+        if s.remaining() == 0 {
+            Ok(Self::SuccessEmpty)
+        } else {
+            Ok(Self::TcpPort(TcpPort::dec(s)?))
+        }
     }
 }
 
-// #[derive(Debug, SSHEncode, SSHDecode)]
-// pub struct TcpPort {
-//     pub port: u32,
-// }
+#[derive(Debug, SSHEncode, SSHDecode, Clone)]
+#[cfg_attr(feature = "arbitrary", derive(Arbitrary))]
+pub struct TcpPort {
+    pub port: u32,
+}
 
 #[derive(Debug, SSHEncode, SSHDecode, Clone)]
 #[cfg_attr(feature = "arbitrary", derive(Arbitrary))]

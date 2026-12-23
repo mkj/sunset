@@ -9,6 +9,9 @@ pub const DEFAULT_MAX_PACKET: usize = 1000;
 pub(crate) const SSH_MAX_PACKET: usize = 35000;
 
 // TODO: Perhaps instead of MAX_CHANNELS we could have a type alias
+
+/// Maximum number of ports a client can have forwarded by the server
+pub const MAX_FORWARDS: usize = 4;
 // of either heapless::Vec<> or std::vec::Vec<>
 //
 // This size is arbitrary and may be increased, though note that some code paths assume
