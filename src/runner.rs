@@ -1057,6 +1057,8 @@ impl core::fmt::Debug for ChanHandle {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::packets::{ChannelReqType, ChannelRequest, Environment};
+    use crate::{CliEvent, KeyType, ServEvent};
 
     // TODO: test send_allowed() limits
 
@@ -1071,5 +1073,76 @@ mod tests {
         let len = runner.output(&mut buf);
         assert!(buf[..len].starts_with(b"SSH-2.0-"));
         assert!(!runner.is_output_pending());
+    }
+
+    fn transfer<A: CliServ, B: CliServ>(from: &mut Runner<A>, to: &mut Runner<B>) {
+        while from.is_output_pending() && to.is_input_ready() {
+            let n = to.input(from.output_buf()).unwrap();
+            from.consume_output(n);
+            if n == 0 {
+                break;
+            }
+        }
+    }
+
+    /// An application may ignore environment requests, the session continues.
+    #[test]
+    fn dropped_env_request() {
+        let mut bufs = vec![0; 4 * 40000];
+        let mut bufs = bufs.chunks_mut(40000);
+        let mut buf = || bufs.next().unwrap();
+        let mut cli = Runner::new_client(buf(), buf());
+        let mut serv = Runner::new_server(buf(), buf());
+        let key = SignKey::generate(KeyType::Ed25519, None).unwrap();
+
+        let mut cli_chan = None;
+        let mut serv_chan = None;
+        let mut env_count = 0;
+        for _ in 0..100 {
+            let mut authed = false;
+            let mut opened = false;
+            match cli.progress().unwrap() {
+                Event::Cli(CliEvent::Hostkey(h)) => h.accept().unwrap(),
+                Event::Cli(CliEvent::Username(u)) => u.username("u").unwrap(),
+                Event::Cli(CliEvent::Authenticated) => authed = true,
+                Event::Cli(CliEvent::SessionOpened(_)) => opened = true,
+                _ => (),
+            }
+            if authed {
+                cli_chan = Some(cli.open_client_session().unwrap());
+            }
+            if opened {
+                let num =
+                    serv_chan.as_ref().map(|c: &ChanHandle| c.num().0).unwrap();
+                for want_reply in [false, true] {
+                    let env = Environment { name: "LANG".into(), value: "C".into() };
+                    let req = ChannelReqType::Environment(env);
+                    let p = ChannelRequest { num, want_reply, req }.into();
+                    cli.traf_out.send_packet(p, &mut cli.keys).unwrap();
+                }
+            }
+            transfer(&mut cli, &mut serv);
+            loop {
+                match serv.progress().unwrap() {
+                    Event::Serv(ServEvent::Hostkeys(h)) => {
+                        h.hostkeys(&[&key]).unwrap()
+                    }
+                    Event::Serv(ServEvent::FirstAuth(a)) => a.allow().unwrap(),
+                    Event::Serv(ServEvent::OpenSession(o)) => {
+                        serv_chan = Some(o.accept().unwrap())
+                    }
+                    Event::Serv(ServEvent::SessionEnv(e)) => {
+                        assert_eq!(e.name().unwrap(), "LANG");
+                        env_count += 1;
+                        // Dropped without a response
+                    }
+                    Event::None => break,
+                    _ => (),
+                }
+            }
+            transfer(&mut serv, &mut cli);
+        }
+        assert!(cli_chan.is_some());
+        assert_eq!(env_count, 2);
     }
 }

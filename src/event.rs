@@ -1001,6 +1001,17 @@ impl<'g, 'a> ServEnvironmentRequest<'g, 'a> {
     // TODO: does the app care about wantreply?
 }
 
+// implement Drop to be the same as .fail()
+impl Drop for ServEnvironmentRequest<'_, '_> {
+    fn drop(&mut self) {
+        if !self.done {
+            if let Err(e) = self.runner.resume_chanreq(false) {
+                trace!("Error for envreq: {e}")
+            }
+        }
+    }
+}
+
 // Only small values should be stored inline.
 // Larger state is retrieved from the current packet via Runner::fetch_*()
 #[derive(Debug, Clone)]
