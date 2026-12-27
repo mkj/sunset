@@ -86,6 +86,11 @@ impl KeyState {
             || self.rekey_blocks_out.0 > REKEY_BLOCKS_OUT_LIMIT
     }
 
+    #[cfg(test)]
+    pub fn set_rekey_needed(&mut self) {
+        self.rekey_blocks_out = Saturating(u32::MAX);
+    }
+
     pub fn enable_strict_kex(&mut self) {
         self.strict_kex = true;
     }
