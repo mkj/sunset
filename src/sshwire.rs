@@ -210,7 +210,7 @@ pub fn ssh_push_vec(target: &mut Vec<u8>, value: &dyn SSHEncode) -> Result<()> {
     let wl = write_ssh(&mut target[orig..], value)
         // revert length on failure
         .inspect_err(|_| target.truncate(orig))?;
-    debug_assert_eq!(wl, l);
+    debug_assert_eq!(orig + wl, l);
     Ok(())
 }
 
@@ -890,6 +890,14 @@ pub(crate) mod tests {
         buf1.truncate(l1);
         buf2.truncate(l2);
         assert_eq!(buf1, buf2);
+    }
+
+    #[test]
+    fn push_vec_appends() {
+        let mut v = vec![];
+        ssh_push_vec(&mut v, &1u32).unwrap();
+        ssh_push_vec(&mut v, &"ab").unwrap();
+        assert_eq!(v, [0, 0, 0, 1, 0, 0, 0, 2, b'a', b'b']);
     }
 
     #[test]
