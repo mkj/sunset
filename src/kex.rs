@@ -366,12 +366,13 @@ impl<CS: CliServ> Kex<CS> {
         // to instead check that it has adequate space for all the packets
         // that would be sent in a KEX sequence.
         trace!("{self:?}");
+        if matches!(self, Kex::Idle) && s.is_rekey_needed() {
+            // Continue to StartKexInit below. If TrafOut is already drained
+            // there may not be another wakeup for progress().
+            self.start_kexinit(s);
+        }
         match self {
-            Kex::Idle => {
-                if s.is_rekey_needed() {
-                    self.start_kexinit(s);
-                }
-            }
+            Kex::Idle => (),
             Kex::StartKexInit => {
                 if s.is_drained() {
                     s.set_drain_output(false);
@@ -1292,6 +1293,22 @@ mod tests {
     // other things to test:
     // - first_follows, and kexguess2
     // - kex rejection. is in conn though.
+
+    /// A rekey is sent at once if there is no output to drain
+    #[test]
+    fn rekey_without_pending_output() {
+        let conf = kex::AlgoConfig::new(false);
+        let mut ts = TrafCatcher::new();
+        let mut serv = kex::Kex::<Server>::new();
+
+        serv.progress(&conf, &mut ts.sender()).unwrap();
+        assert!(matches!(serv, Kex::Idle));
+
+        ts.keys.set_rekey_needed();
+        serv.progress(&conf, &mut ts.sender()).unwrap();
+        assert!(matches!(serv, Kex::KexInit { .. }));
+        assert!(matches!(ts.next(), Some(Packet::KexInit(_))));
+    }
 
     #[test]
     fn test_each_kex() {
