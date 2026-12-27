@@ -479,6 +479,10 @@ impl Channels {
                 let ch = self.get(ChanNum(p.num))?;
                 if ch.app_done {
                     trace!("Ignoring data for done channel");
+                } else if ch.have_recv_eof() {
+                    // The application won't read after EOF, the data would
+                    // block further input.
+                    debug!("Ignoring data after EOF");
                 } else if let Some(len) = NonZeroUsize::new(p.data.0.len()) {
                     // TODO check we are expecting input
                     let di =
@@ -492,6 +496,8 @@ impl Channels {
                 let ch = self.get_mut(ChanNum(p.num))?;
                 if ch.app_done {
                     trace!("Ignoring data for done channel");
+                } else if ch.have_recv_eof() {
+                    debug!("Ignoring data after EOF");
                 } else if !is_client || p.code != sshnames::SSH_EXTENDED_DATA_STDERR
                 {
                     // Discard the data, sunset can't handle this
@@ -1048,6 +1054,11 @@ impl Channel {
     fn handle_eof(&mut self, is_client: bool) {
         // EOF only ends the peer's sending direction (RFC 4254 5.3).
 
+        if self.is_closed() {
+            debug!("Ignoring EOF after close");
+            return;
+        }
+
         self.state = ChanState::RecvEof;
 
         // Wake readers on EOF
@@ -1316,5 +1327,77 @@ impl<'g> CliSessionExit<'g> {
             }) => Ok(Self::Signal(e.clone())),
             _ => Error::bug(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::encrypt::KeyState;
+    use crate::sshwire::BinString;
+    use crate::traffic::TrafOut;
+
+    const NUM: ChanNum = ChanNum(0);
+
+    /// Passes packets to a server with an open session channel.
+    ///
+    /// Returns for each packet whether it has data for the application.
+    fn dispatch(
+        chans: &mut Channels,
+        packets: &[fn() -> Packet<'static>],
+    ) -> std::vec::Vec<bool> {
+        let mut buf = [0; 100];
+        let mut traf_out = TrafOut::new(&mut buf);
+        let mut keys = KeyState::new_cleartext();
+        let mut s = traf_out.sender(&mut keys);
+        let data = |p: &fn() -> Packet<'static>| {
+            matches!(chans.dispatch(p(), &mut s).unwrap(), DispatchEvent::Data(_))
+        };
+        packets.iter().map(data).collect()
+    }
+
+    fn open_channel() -> Channels {
+        let mut chans = Channels::new(false);
+        chans.open(ChannelOpenType::Session).unwrap();
+        let ch = chans.get_any_mut(NUM).unwrap();
+        ch.state = ChanState::Normal;
+        // Avoids a reply to the peer's close, there are no keys to send it.
+        ch.sent_close = true;
+        chans
+    }
+
+    fn data() -> Packet<'static> {
+        packets::ChannelData { num: NUM.0, data: BinString(b"data") }.into()
+    }
+
+    fn data_ext() -> Packet<'static> {
+        let code = sshnames::SSH_EXTENDED_DATA_STDERR;
+        packets::ChannelDataExt { num: NUM.0, code, data: BinString(b"data") }.into()
+    }
+
+    fn eof() -> Packet<'static> {
+        packets::ChannelEof { num: NUM.0 }.into()
+    }
+
+    fn close() -> Packet<'static> {
+        packets::ChannelClose { num: NUM.0 }.into()
+    }
+
+    #[test]
+    fn data_after_eof_is_ignored() {
+        let mut chans = open_channel();
+        let r = dispatch(&mut chans, &[data, eof, data, data_ext, close, data]);
+        assert_eq!(r, [true, false, false, false, false, false]);
+    }
+
+    #[test]
+    fn eof_after_close_stays_closed() {
+        let mut chans = open_channel();
+        dispatch(&mut chans, &[close, eof]);
+        assert!(chans.is_closed(NUM));
+
+        // The channel can be freed
+        chans.done(NUM).unwrap();
+        assert!(chans.get_any(NUM).is_err());
     }
 }
