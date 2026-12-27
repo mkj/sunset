@@ -309,7 +309,8 @@ fn chan_write(
                             assert!(len == ready_len);
                         }
                     }
-                    Ok(None) => panic!("read succeeded, but ready EOF"),
+                    // An empty write succeeds after EOF too.
+                    Ok(None) => assert!(buf.is_empty(), "wrote after EOF"),
                 }
             }
             Err(Error::ChannelEOF) => {
