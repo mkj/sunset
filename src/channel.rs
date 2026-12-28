@@ -1136,7 +1136,7 @@ impl Channel {
     /// Send a window adjust packet if required.
     fn check_send_window_adjust(&mut self, s: &mut TrafSend) {
         if self.pending_adjust > self.full_window / 2 {
-            let adjust = self.pending_adjust.max(u32::MAX as usize) as u32;
+            let adjust = self.pending_adjust.min(u32::MAX as usize) as u32;
             let Some(sdir) = self.send.as_mut() else {
                 return;
             };
