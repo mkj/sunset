@@ -499,7 +499,7 @@ impl<'a, CS: CliServ> Runner<'a, CS> {
     pub fn output(&mut self, buf: &mut [u8]) -> usize {
         let out = self.output_buf();
         let l = out.len().min(buf.len());
-        buf.copy_from_slice(&out[..l]);
+        buf[..l].copy_from_slice(&out[..l]);
         self.consume_output(l);
         l
     }
@@ -1056,5 +1056,20 @@ impl core::fmt::Debug for ChanHandle {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     // TODO: test send_allowed() limits
+
+    #[test]
+    fn output_into_larger_buffer() {
+        let mut inbuf = [0; 1000];
+        let mut outbuf = [0; 1000];
+        let mut runner = Runner::new_client(&mut inbuf, &mut outbuf);
+        runner.progress().unwrap();
+
+        let mut buf = [0; 1000];
+        let len = runner.output(&mut buf);
+        assert!(buf[..len].starts_with(b"SSH-2.0-"));
+        assert!(!runner.is_output_pending());
+    }
 }
