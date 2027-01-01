@@ -1178,7 +1178,7 @@ impl ServEventId {
 
     pub(crate) fn holds_payload(&self) -> bool {
         match self {
-            Self::Defunct | Self::Authenticated => false,
+            Self::Defunct | Self::Authenticated | Self::HostkeyAlgorithms => false,
             Self::SessionWinChange { .. }
             | Self::Disconnected
             | Self::Hostkeys
