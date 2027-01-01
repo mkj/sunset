@@ -7,7 +7,7 @@ description = "A SSH library suitable for embedded and larger programs"
 repository = "https://github.com/mkj/sunset"
 categories = ["network-programming", "embedded", "no-std"]
 keywords = ["ssh", "ssh-client", "ssh-server"]
-rust-version = "1.95"
+rust-version = "1.96"
 
 [workspace]
 members = [
