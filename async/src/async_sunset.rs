@@ -240,8 +240,9 @@ impl<'a, CS: CliServ> AsyncSunset<'a, CS> {
                 // There are no live ChanIn or ChanInOut for the num/dt,
                 // so nothing will read the channel.
                 // Discard the data so it doesn't block forever.
-                // A channel that hasn't been added yet keeps its data
-                // until it is.
+                //
+                // New channels before `add_channel()` are skipped with `None` handles,
+                // this will block until the application calls `stdio()` etc.
                 if let Some(ch) = inner.chan_handles[num.0 as usize].as_ref() {
                     inner.runner.discard_read_channel(ch)?;
                 }

@@ -203,8 +203,8 @@ async fn reply_after_peer_eof() {
     run(&server, &client, shells, authed, opened, body).await;
 }
 
-/// Data that arrives before a channel is taken with stdio() waits for it,
-/// and progress() keeps working meanwhile.
+/// Check that data that arrives before `stdio()` is handled properly.
+/// A `progress()` call should work OK.
 #[tokio::test]
 async fn data_before_stdio() {
     let server = SSHServer::new_owned();
