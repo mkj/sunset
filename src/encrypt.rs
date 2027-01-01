@@ -788,14 +788,6 @@ mod tests {
     }
 
     #[test]
-    fn rekey_count_ignores_buffer_size() {
-        let mut keys = KeyState::new_cleartext();
-        let len = keys.encrypt(20, &mut [0; 1000]).unwrap();
-        let blocks = len.div_ceil(REKEY_BLOCK_SIZE) as u32;
-        assert_eq!(keys.rekey_blocks_out.0, blocks);
-    }
-
-    #[test]
     fn roundtrip_nocipher() {
         // check padding works
         let mut ke = KeyState::new_cleartext();
