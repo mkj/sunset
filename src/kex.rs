@@ -58,18 +58,18 @@ const marker_only_kexs: &[&str] = &[
 ];
 
 const fixed_options_hostsig: &[&str] = &[
-    #[cfg(feature = "ed25519")]
-    SSH_NAME_ED25519,
-    #[cfg(feature = "ecdsa256")]
-    SSH_NAME_ECDSA256,
     #[cfg(feature = "ecdsa384")]
     SSH_NAME_ECDSA384,
     #[cfg(feature = "rsa")]
     SSH_NAME_RSA_SHA256,
-    #[cfg(feature = "mldsa44")]
-    SSH_NAME_MLDSA44_ED25519,
     #[cfg(feature = "mldsa87")]
     SSH_NAME_MLDSA87_P384,
+    #[cfg(feature = "mldsa44")]
+    SSH_NAME_MLDSA44_ED25519,
+    #[cfg(feature = "ed25519")]
+    SSH_NAME_ED25519,
+    #[cfg(feature = "ecdsa256")]
+    SSH_NAME_ECDSA256,
 ];
 
 const fixed_options_cipher: &[&str] = &[SSH_NAME_CHAPOLY, SSH_NAME_AES256_CTR];
