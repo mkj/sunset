@@ -1071,20 +1071,49 @@ mod tests {
     use super::*;
     use crate::packets::{ChannelReqType, ChannelRequest, Environment};
     use crate::{CliEvent, KeyType, ServEvent};
+    use core::assert_matches;
 
     #[test]
-    fn test_hostkeys_required_before_kexinit() {
+    fn empty_hostkeys() {
+        let mut inbuf = [0; 4096];
+        let mut outbuf = [0; 4096];
+        let mut server = Runner::new_server(&mut inbuf, &mut outbuf);
+        let Event::Serv(ServEvent::Hostkeys(h)) = server.progress().unwrap() else {
+            panic!("expected a host-key request before negotiation");
+        };
+        assert_matches!(h.hostkeys(&[]), Err(Error::BadUsage { .. }));
+    }
+
+    #[test]
+    fn only_agent_hostkey_fails() {
         let mut inbuf = [0; 4096];
         let mut outbuf = [0; 4096];
         let mut server = Runner::new_server(&mut inbuf, &mut outbuf);
         let key = SignKey::generate(KeyType::Ed25519, None).unwrap();
+        let SignKey::Ed25519(agkey) = &key else {
+            panic!();
+        };
+        let agkey = SignKey::AgentEd25519(agkey.verifying_key());
         let Event::Serv(ServEvent::Hostkeys(h)) = server.progress().unwrap() else {
             panic!("expected a host-key request before negotiation");
         };
-        h.hostkeys(&[&key]).unwrap();
-        assert!(!server.is_output_pending());
-        server.progress().unwrap();
-        assert!(server.is_output_pending());
+        assert_matches!(h.hostkeys(&[&agkey]), Err(Error::BadUsage { .. }));
+    }
+
+    #[test]
+    fn agent_hostkey_ignored() {
+        let mut inbuf = [0; 4096];
+        let mut outbuf = [0; 4096];
+        let mut server = Runner::new_server(&mut inbuf, &mut outbuf);
+        let key = SignKey::generate(KeyType::Ed25519, None).unwrap();
+        let SignKey::Ed25519(agkey) = &key else {
+            panic!();
+        };
+        let agkey = SignKey::AgentEd25519(agkey.verifying_key());
+        let Event::Serv(ServEvent::Hostkeys(h)) = server.progress().unwrap() else {
+            panic!("expected a host-key request before negotiation");
+        };
+        h.hostkeys(&[&agkey, &key]).unwrap();
     }
 
     // TODO: test send_allowed() limits
