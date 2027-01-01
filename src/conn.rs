@@ -52,6 +52,8 @@ pub(crate) struct Conn<CS: CliServ> {
 
 #[derive(Debug)]
 enum ConnState {
+    /// Server initial state to get hostkeys
+    GetHostkeys,
     /// The initial state
     SendIdent,
     /// Prior to SSH binary packet protocol, receiving remote version identification
@@ -120,6 +122,10 @@ pub(crate) struct Dispatched {
 
 pub trait CliServ: Sized + Send + Default + core::fmt::Debug {
     fn is_client() -> bool;
+
+    fn is_server() -> bool {
+        !Self::is_client()
+    }
 
     #[inline]
     fn try_server(&self) -> Option<&server::Server> {
@@ -216,12 +222,18 @@ impl<CS: CliServ> Conn<CS> {
     pub fn new() -> Self {
         let algo_conf = AlgoConfig::new(CS::is_client());
         let cliserv = CS::default();
+        let state = if CS::is_server() {
+            // Server retrieves hostkeys from the application first.
+            ConnState::GetHostkeys
+        } else {
+            ConnState::SendIdent
+        };
 
         Conn {
             sess_id: None,
             kex: Kex::new(),
             remote_version: ident::RemoteVersion::new(CS::is_client()),
-            state: ConnState::SendIdent,
+            state,
             algo_conf,
             channels: Channels::new(CS::is_client()),
             parse_ctx: ParseContext::new(),
@@ -269,18 +281,6 @@ impl<CS: CliServ> Conn<CS> {
         &mut self,
         s: &mut TrafSend,
     ) -> Result<Dispatched, Error> {
-        // Obtain the server's available algorithms before starting an initial
-        // or locally initiated key exchange. Peer-initiated rekeys are handled
-        // in dispatch_packet(). Keep the configuration fixed throughout KEX.
-        if self.is_server()
-            && !self.algo_conf.has_hostkeys()
-            && (matches!(self.state, ConnState::SendIdent)
-                || (matches!(self.kex, Kex::Idle) && s.is_rekey_needed()))
-        {
-            return Ok(Dispatched {
-                event: DispatchEvent::ServEvent(ServEventId::HostkeyAlgorithms),
-            });
-        }
         self.kex.progress(&self.algo_conf, s)?;
 
         if !self.is_kex_sending() {
@@ -292,6 +292,12 @@ impl<CS: CliServ> Conn<CS> {
 
         let mut disp = Dispatched::default();
         match self.state {
+            ConnState::GetHostkeys => {
+                debug_assert!(self.is_server());
+                disp.event =
+                    DispatchEvent::ServEvent(ServEventId::HostkeyAlgorithms);
+                self.state = ConnState::SendIdent;
+            }
             ConnState::SendIdent => {
                 s.send_version()?;
                 // send early to avoid round trip latency
@@ -437,14 +443,6 @@ impl<CS: CliServ> Conn<CS> {
 
         match packet {
             Packet::KexInit(k) => {
-                if self.is_server() && !self.algo_conf.has_hostkeys() {
-                    // A peer-initiated rekey needs fresh host-key algorithms.
-                    // Runner retains this payload until the event is answered,
-                    // then dispatches the same KEXINIT again.
-                    disp.event =
-                        DispatchEvent::ServEvent(ServEventId::HostkeyAlgorithms);
-                    return Ok(disp);
-                }
                 self.kex.handle_kexinit(
                     k,
                     &self.algo_conf,
@@ -461,9 +459,6 @@ impl<CS: CliServ> Conn<CS> {
             }
             Packet::NewKeys(_) => {
                 self.kex.handle_newkeys(&mut self.sess_id, s)?;
-                if self.is_server() {
-                    self.algo_conf.clear_hostkeys();
-                }
                 disp.event = DispatchEvent::KexDone;
             }
             Packet::ExtInfo(p) => {
@@ -661,6 +656,7 @@ impl Conn<Server> {
         &mut self,
         keys: &[&SignKey],
     ) -> Result<()> {
+        warn!("resume algs {keys:?}");
         self.algo_conf.set_hostkeys(keys)
     }
 

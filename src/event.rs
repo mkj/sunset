@@ -385,12 +385,24 @@ pub struct ServHostkeys<'g, 'a> {
 impl<'g, 'a> ServHostkeys<'g, 'a> {
     /// Provide the list of hostkeys to use.
     ///
-    /// This function must be called with at least one locally usable signing key.
-    /// Agent-only keys cannot be used for server host-key signing and are ignored.
+    /// `hostkeys()` must be called with at least one usable signing key.
+    /// The key list should generally be kept consistent long term, since clients will
+    /// usually compare hostkeys to previously seen keys.
     ///
-    /// The event is emitted before KEXINIT to determine the advertised algorithms,
-    /// and again when signing the exchange. Keep the same keys available for both
-    /// calls. Keys are borrowed only for the duration of this call.
+    /// The `ServHostKeys` event is emitted before key exchange to determine the advertised algorithms,
+    /// and again for a real signature. `ServHostKeys` can also be emitted later during a session
+    /// when a rekey occurs.
+    ///
+    /// <div class="warning">
+    /// The hostkeys list must include the same underlying keys and ordering for every
+    /// call during a session (references are allowed to vary).
+    /// This is because clients do not expect the hostkey to change mid-session.
+    /// </div>
+    ///
+    /// Only the first hostkey of each type will be included in the list. The actual
+    /// hostkey algorithm chosen for a SSH session is the client's first preference
+    /// out of the provided keys.
+    /// Agent keys cannot currently be used for server host-key signing and are skipped.
     pub fn hostkeys(self, keys: &[&SignKey]) -> Result<()> {
         self.runner.resume_servhostkeys(keys)
     }
@@ -1068,7 +1080,7 @@ impl ServEventId {
 
         match self {
             Self::HostkeyAlgorithms => {
-                debug_assert!(matches!(p, None | Some(Packet::KexInit(_))));
+                debug_assert!(p.is_none());
                 Ok(ServEvent::Hostkeys(ServHostkeys { runner }))
             }
             Self::Hostkeys => {

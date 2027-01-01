@@ -105,6 +105,7 @@ impl AlgoConfig {
             hostsig: if is_client {
                 fixed_options_hostsig.try_into().unwrap()
             } else {
+                // Must be filled with set_hostkeys() later
                 LocalNames::new()
             },
             ciphers: fixed_options_cipher.try_into().unwrap(),
@@ -115,29 +116,21 @@ impl AlgoConfig {
 
     /// Server algorithms must be backed by a locally usable signing key.
     pub fn set_hostkeys(&mut self, keys: &[&SignKey]) -> Result<()> {
-        let mut hostsig = LocalNames::new();
+        debug_assert!(self.hostsig.0.is_empty(), "Should be called once at start");
+        self.hostsig = LocalNames::new();
         // Preserve the usual ordering and list each algorithm at most once.
         for &name in fixed_options_hostsig {
             let sig_type = SigType::from_name(name)?;
             if keys.iter().any(|k| !k.is_agent() && k.can_sign(sig_type)) {
                 // The filtered list cannot exceed fixed_options_hostsig.
-                hostsig.0.push(name).unwrap();
+                self.hostsig.0.push(name).unwrap();
             }
         }
-        if hostsig.0.is_empty() {
+        if self.hostsig.0.is_empty() {
             debug!("No usable server hostkeys provided");
             return error::BadUsage.fail();
         }
-        self.hostsig = hostsig;
         Ok(())
-    }
-
-    pub fn has_hostkeys(&self) -> bool {
-        !self.hostsig.0.is_empty()
-    }
-
-    pub fn clear_hostkeys(&mut self) {
-        self.hostsig = LocalNames::new();
     }
 }
 
@@ -854,8 +847,6 @@ impl SharedSecret {
         let hostkey =
             keys.iter().find(|k| !k.is_agent() && k.can_sign(algos.hostsig));
         let hostkey = hostkey.ok_or_else(|| {
-            // The application must keep its advertised keys available until
-            // signing. Fail gracefully if they have changed in the meantime.
             debug!("No suitable hostkey provided");
             error::BadUsage.build()
         })?;
@@ -1200,6 +1191,9 @@ impl KexMlkemX25519 {
     }
 }
 
+const _: () =
+    assert!(fixed_options_hostsig.len() <= crate::namelist::MAX_LOCAL_NAMES);
+
 #[cfg(test)]
 mod tests {
     use crate::encrypt::{self, KeyState, KeysRecv, KeysSend, SSH_PAYLOAD_START};
@@ -1379,8 +1373,6 @@ mod tests {
         cli_conf.kexs.0.push(chosen_kex).unwrap();
         cli_conf.hostsig = LocalNames::new();
         cli_conf.hostsig.0.push(chosen_hostsig).unwrap();
-        // Keep the full client host-key list, including its Ed25519 preference.
-        // The server must advertise only the supplied key's algorithm.
 
         // needs to be hardcoded because that's what we send.
         let mut s = Vec::from(crate::ident::OUR_VERSION);
