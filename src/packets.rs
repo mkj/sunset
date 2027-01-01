@@ -329,6 +329,7 @@ pub struct UserauthBanner<'a> {
 #[cfg_attr(feature = "arbitrary", derive(Arbitrary))]
 #[sshwire(variant_prefix)]
 pub enum PubKey<'a> {
+    #[cfg(feature = "ed25519")]
     #[sshwire(variant = SSH_NAME_ED25519)]
     Ed25519(Ed25519PubKey),
 
@@ -360,6 +361,7 @@ impl PubKey<'_> {
     /// The algorithm name
     pub fn algorithm_name(&self) -> Result<&str, &Unknown<'_>> {
         match self {
+            #[cfg(feature = "ed25519")]
             PubKey::Ed25519(_) => Ok(SSH_NAME_ED25519),
             #[cfg(feature = "rsa")]
             PubKey::RSA(_) => Ok(SSH_NAME_RSA),
@@ -392,6 +394,7 @@ impl TryFrom<&PubKey<'_>> for ssh_key::PublicKey {
     type Error = Error;
     fn try_from(k: &PubKey) -> Result<Self> {
         match k {
+            #[cfg(feature = "ed25519")]
             PubKey::Ed25519(e) => {
                 Ok(ssh_key::public::Ed25519PublicKey(e.key.0).into())
             }
@@ -627,6 +630,7 @@ impl<C: SunsetEcCurve> Arbitrary<'_> for ECDSAPubKey<C> {
 #[cfg_attr(feature = "arbitrary", derive(Arbitrary))]
 #[sshwire(variant_prefix)]
 pub enum Signature<'a> {
+    #[cfg(feature = "ed25519")]
     #[sshwire(variant = SSH_NAME_ED25519)]
     Ed25519(Ed25519Sig<'a>),
 
@@ -658,6 +662,7 @@ impl<'a> Signature<'a> {
     /// The algorithm name
     pub fn algorithm_name(&self) -> Result<&'a str, &Unknown<'a>> {
         match self {
+            #[cfg(feature = "ed25519")]
             Signature::Ed25519(_) => Ok(SSH_NAME_ED25519),
             #[cfg(feature = "rsa")]
             Signature::RSA(_) => Ok(SSH_NAME_RSA_SHA256),
@@ -681,6 +686,7 @@ impl<'a> Signature<'a> {
     /// type for each key type.
     pub fn sig_name_for_pubkey(pubkey: &PubKey) -> Result<&'static str> {
         match pubkey {
+            #[cfg(feature = "ed25519")]
             PubKey::Ed25519(_) => Ok(SSH_NAME_ED25519),
             #[cfg(feature = "rsa")]
             PubKey::RSA(_) => Ok(SSH_NAME_RSA_SHA256),
@@ -701,6 +707,7 @@ impl<'a> Signature<'a> {
 
     pub fn sig_type(&self) -> Result<SigType> {
         match self {
+            #[cfg(feature = "ed25519")]
             Signature::Ed25519(_) => Ok(SigType::Ed25519),
             #[cfg(feature = "rsa")]
             Signature::RSA(_) => Ok(SigType::RSA),
@@ -723,6 +730,7 @@ impl<'a> Signature<'a> {
 impl<'a> From<&'a OwnedSig> for Signature<'a> {
     fn from(s: &'a OwnedSig) -> Self {
         match s {
+            #[cfg(feature = "ed25519")]
             OwnedSig::Ed25519(s) => {
                 Signature::Ed25519(Ed25519Sig { sig: BinString(s) })
             }
@@ -752,6 +760,7 @@ impl<'a> From<&'a OwnedSig> for Signature<'a> {
     }
 }
 
+#[cfg(feature = "ed25519")]
 #[derive(Debug, SSHEncode, SSHDecode, Clone)]
 #[cfg_attr(feature = "arbitrary", derive(Arbitrary))]
 pub struct Ed25519Sig<'a> {

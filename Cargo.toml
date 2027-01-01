@@ -84,8 +84,8 @@ digest = "0.11"
 zeroize.workspace = true
 cipher = { version = "0.5", features = ["zeroize"] }
 subtle.workspace = true
-ed25519-dalek = { version = "3.0", default-features = false, features = ["zeroize", "rand_core", "hazmat"] }
-x25519-dalek = { version = "3.0", default-features = false, features = ["zeroize"] }
+ed25519-dalek = { version = "3.0", default-features = false, features = ["zeroize", "rand_core", "hazmat"], optional = true }
+x25519-dalek = { version = "3.0", default-features = false, features = ["zeroize"], optional = true }
 ml-kem = { version = "0.3.2", default-features = false, features = ["zeroize"], optional = true }
 ml-dsa = { version = "0.1.2", default-features = false, features = ["rand_core", "zeroize"], optional = true }
 rsa = { version = "0.10", default-features = false, optional = true, features = ["pkcs1v15"] }
@@ -98,13 +98,18 @@ p384 = { version = "0.14", optional = true, default-features = false, features =
 ecdsa = { version = "0.17.0", default-features = false, optional = true , features = ["algorithm"]}
 
 [features]
-default = ["mlkem"]
+default = ["mlkem", "ed25519", "curve25519"]
 std = ["snafu/std", "ssh-key?/alloc", "larger", "mlkem", "alloc"]
 alloc = ["ssh-key?/alloc"]
 backtrace = ["snafu/backtrace"]
 rsa = ["dep:rsa", "ssh-key?/rsa"]
-mlkem = ["dep:ml-kem"]
+# curve25519 key exchange
+curve25519 = ["dep:x25519-dalek"]
+# mlkem+curve25519 key exchange
+mlkem = ["dep:ml-kem", "dep:x25519-dalek"]
 
+# ed25519 key
+ed25519 = ["dep:ed25519-dalek"]
 # Supported ecdsa key types
 ecdsa = ["ecdsa256", "ecdsa384"]
 # ecdsa-sha2-nistp256
@@ -112,7 +117,7 @@ ecdsa256 = ["_ecdsa", "dep:p256", "ssh-key?/p256"]
 # ecdsa-sha2-nistp384
 ecdsa384 = ["_ecdsa", "dep:p384", "ssh-key?/p384"]
 # ssh-mldsa44-ed25519
-mldsa = ["dep:ml-dsa", "ssh-key?/mldsa44-ed25519"]
+mldsa = ["dep:ml-dsa", "ssh-key?/mldsa44-ed25519", "dep:ed25519-dalek"]
 # ssh-mldsa87-p384
 mldsa87 = ["mldsa", "dep:p384", "ssh-key?/mldsa87-p384"]
 

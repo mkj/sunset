@@ -9,6 +9,7 @@ keywords = ["ssh", "sftp", "sftp-server", "sunset"]
 description = "SFTP for Sunset SSH"
 
 [features]
+default = ["sunset/default"]
 # Long paths support, which allows paths up to 4096 bytes.
 # By default paths are limited to 256 bytes.
 long-paths-4096 = []

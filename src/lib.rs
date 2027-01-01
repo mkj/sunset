@@ -17,6 +17,21 @@
 #[cfg(feature = "alloc")]
 extern crate alloc;
 
+cfg_select! {
+    feature = "_ecdsa" => {},
+    feature = "ed25519" => {},
+    feature = "rsa" => {},
+    feature = "mldsa" => {},
+    feature = "mldsa87" => {},
+    _ => {compile_error!("No signature features selected");},
+}
+
+cfg_select! {
+    feature = "mlkem" => {},
+    feature = "curve25519" => {},
+    _ => {compile_error!("No KEX features selected");},
+}
+
 pub mod config;
 pub mod packets;
 pub mod sshnames;
@@ -83,6 +98,7 @@ pub use embedded_io;
 // Re-exports.
 // Crypto formats so that applications can handle
 // private keys themselves.
+#[cfg(feature = "ed25519")]
 pub use ed25519_dalek;
 
 #[cfg(feature = "_ecdsa")]

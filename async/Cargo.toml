@@ -23,11 +23,14 @@ tokio = { workspace = true, optional = true }
 embedded-io-adapters = { workspace = true, optional = true }
 
 [features]
-default = ["mlkem"]
+default = ["mlkem", "ed25519", "curve25519"]
 # Post-quantum mlkem768x25519-sha256 key exchange. Disabling it (with
 # default-features = false) leaves curve25519-sha256, and saves ~26kB of
 # stack and ~13kB of flash on a Cortex-M7.
 mlkem = ["sunset/mlkem"]
+ed25519 = ["sunset/ed25519"]
+curve25519 = ["sunset/curve25519"]
+mldsa87 = ["sunset/mldsa87"]
 
 # Use a critical-section mutex to lock state. This feature must be enabled
 # to run on executors that require futures to be Send (such as default Tokio).

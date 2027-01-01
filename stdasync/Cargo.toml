@@ -33,6 +33,9 @@ rsa = ["sunset/rsa"]
 ecdsa = ["sunset/ecdsa"]
 tokio = ["sunset-async/tokio"]
 futures-io = ["sunset-async/futures-io"]
+ed25519 = ["sunset/ed25519"]
+curve25519 = ["sunset/curve25519"]
+mldsa87 = ["sunset/mldsa87"]
 
 [dev-dependencies]
 argh = "0.1"

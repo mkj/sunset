@@ -8,15 +8,20 @@ use {
     log::{debug, error, info, log, trace, warn},
 };
 
+#[cfg(feature = "ed25519")]
 use ed25519_dalek as dalek;
 use zeroize::ZeroizeOnDrop;
 
 use crate::*;
-use packets::{Ed25519PubKey, Ed25519Sig, PubKey, Signature};
+use packets::{PubKey, Signature};
 use sshnames::*;
-use sshwire::{BinString, Blob, SSHDecode, SSHEncode, WireError, WireResult};
+#[allow(unused_imports)]
+use sshwire::{BinString, SSHDecode, SSHEncode, WireError, WireResult};
 
 use core::mem::discriminant;
+
+#[cfg(feature = "ed25519")]
+use packets::{Ed25519PubKey, Ed25519Sig};
 
 // RSA requires alloc.
 #[cfg(feature = "rsa")]
@@ -45,6 +50,7 @@ use digest::Digest;
 #[allow(clippy::upper_case_acronyms)]
 #[derive(Debug, Clone, Copy)]
 pub enum SigType {
+    #[cfg(feature = "ed25519")]
     Ed25519,
     #[cfg(feature = "rsa")]
     RSA,
@@ -62,6 +68,7 @@ impl SigType {
     /// Must be a valid name
     pub fn from_name(name: &'static str) -> Result<Self> {
         match name {
+            #[cfg(feature = "ed25519")]
             SSH_NAME_ED25519 => Ok(SigType::Ed25519),
             #[cfg(feature = "rsa")]
             SSH_NAME_RSA_SHA256 => Ok(SigType::RSA),
@@ -80,6 +87,7 @@ impl SigType {
     /// Returns a valid name
     pub fn algorithm_name(&self) -> &'static str {
         match self {
+            #[cfg(feature = "ed25519")]
             SigType::Ed25519 => SSH_NAME_ED25519,
             #[cfg(feature = "rsa")]
             SigType::RSA => SSH_NAME_RSA_SHA256,
@@ -97,6 +105,7 @@ impl SigType {
     #[cfg(fuzzing)]
     fn fuzz_fake_verify(&self, sig: &Signature) -> Result<()> {
         let b = match &sig {
+            #[cfg(feature = "ed25519")]
             Signature::Ed25519(e) => e.sig.0,
             #[cfg(feature = "rsa")]
             Signature::RSA(e) => e.sig.0,
@@ -133,6 +142,7 @@ impl SigType {
         }
 
         let ret = match (self, pubkey, sig) {
+            #[cfg(feature = "ed25519")]
             (SigType::Ed25519, PubKey::Ed25519(k), Signature::Ed25519(s)) => {
                 Self::verify_ed25519(k, msg, s)
             }
@@ -186,6 +196,7 @@ impl SigType {
         ret
     }
 
+    #[cfg(feature = "ed25519")]
     fn verify_ed25519(
         k: &Ed25519PubKey,
         msg: &dyn SSHEncode,
@@ -233,19 +244,14 @@ impl SigType {
 #[derive(Debug, Clone)]
 pub enum OwnedSig {
     // just store raw bytes here.
+    #[cfg(feature = "ed25519")]
     Ed25519([u8; 64]),
     #[cfg(feature = "rsa")]
     RSA(Box<[u8]>),
     #[cfg(feature = "ecdsa256")]
-    ECDSA256 {
-        r: [u8; 32],
-        s: [u8; 32],
-    },
+    ECDSA256 { r: [u8; 32], s: [u8; 32] },
     #[cfg(feature = "ecdsa384")]
-    ECDSA384 {
-        r: [u8; 48],
-        s: [u8; 48],
-    },
+    ECDSA384 { r: [u8; 48], s: [u8; 48] },
     #[cfg(feature = "mldsa")]
     MLDSA44Ed25519([u8; MLDSA44Ed25519Key::SIG_LEN]),
     #[cfg(feature = "mldsa87")]
@@ -263,6 +269,7 @@ impl TryFrom<Signature<'_>> for OwnedSig {
     type Error = Error;
     fn try_from(s: Signature) -> Result<Self> {
         match s {
+            #[cfg(feature = "ed25519")]
             Signature::Ed25519(s) => {
                 let s: [u8; 64] = s.sig.0.try_into().map_err(|_| Error::BadSig)?;
                 Ok(OwnedSig::Ed25519(s))
@@ -316,6 +323,7 @@ impl TryFrom<Signature<'_>> for OwnedSig {
 /// Signing key types.
 #[derive(Debug, Clone, Copy)]
 pub enum KeyType {
+    #[cfg(feature = "ed25519")]
     Ed25519,
     #[cfg(feature = "rsa")]
     RSA,
@@ -337,9 +345,11 @@ pub enum KeyType {
 pub enum SignKey {
     // TODO: we could just have the 32 byte seed here to save memory, but
     // computing the public part may be slow.
+    #[cfg(feature = "ed25519")]
     Ed25519(dalek::SigningKey),
 
     #[zeroize(skip)]
+    #[cfg(feature = "ed25519")]
     AgentEd25519(dalek::VerifyingKey),
 
     #[cfg(feature = "rsa")]
@@ -383,7 +393,9 @@ pub enum SignKey {
 
 impl SignKey {
     pub fn generate(ty: KeyType, bits: Option<usize>) -> Result<Self> {
+        let _ = bits;
         match ty {
+            #[cfg(feature = "ed25519")]
             KeyType::Ed25519 => {
                 if bits.unwrap_or(256) != 256 {
                     return Err(Error::msg("Bad key size"));
@@ -439,13 +451,15 @@ impl SignKey {
 
     pub fn pubkey(&self) -> PubKey<'_> {
         match self {
+            #[cfg(feature = "ed25519")]
             SignKey::Ed25519(k) => {
                 let pubk = k.verifying_key().to_bytes();
-                PubKey::Ed25519(Ed25519PubKey { key: Blob(pubk) })
+                PubKey::Ed25519(Ed25519PubKey { key: sshwire::Blob(pubk) })
             }
 
+            #[cfg(feature = "ed25519")]
             SignKey::AgentEd25519(pk) => {
-                PubKey::Ed25519(Ed25519PubKey { key: Blob(pk.to_bytes()) })
+                PubKey::Ed25519(Ed25519PubKey { key: sshwire::Blob(pk.to_bytes()) })
             }
 
             #[cfg(feature = "rsa")]
@@ -500,6 +514,7 @@ impl SignKey {
 
     pub fn from_agent_pubkey(pk: &PubKey) -> Result<Self> {
         match pk {
+            #[cfg(feature = "ed25519")]
             PubKey::Ed25519(k) => {
                 let k: dalek::VerifyingKey =
                     k.key.0.as_slice().try_into().map_err(|_| Error::BadKey)?;
@@ -528,6 +543,7 @@ impl SignKey {
     /// Returns whether this `SignKey` can create a given signature type
     pub(crate) fn can_sign(&self, sig_type: SigType) -> bool {
         match self {
+            #[cfg(feature = "ed25519")]
             SignKey::Ed25519(_) | SignKey::AgentEd25519(_) => {
                 matches!(sig_type, SigType::Ed25519)
             }
@@ -557,6 +573,7 @@ impl SignKey {
 
     pub(crate) fn sign(&self, msg: &impl SSHEncode) -> Result<OwnedSig> {
         let sig: OwnedSig = match self {
+            #[cfg(feature = "ed25519")]
             SignKey::Ed25519(k) => {
                 let exk: dalek::hazmat::ExpandedSecretKey = (&k.to_bytes()).into();
                 let sig = dalek::hazmat::raw_sign_byupdate(
@@ -605,6 +622,7 @@ impl SignKey {
             SignKey::MLDSA87P384(k) => OwnedSig::MLDSA87P384(k.sign(msg)?),
 
             // callers should check for agent keys first
+            #[cfg(feature = "ed25519")]
             SignKey::AgentEd25519(_) => unreachable!(),
             #[cfg(feature = "rsa")]
             SignKey::AgentRSA(_) => unreachable!(),
@@ -632,6 +650,7 @@ impl SignKey {
 
     pub(crate) fn is_agent(&self) -> bool {
         match self {
+            #[cfg(feature = "ed25519")]
             SignKey::Ed25519(_) => false,
             #[cfg(feature = "rsa")]
             SignKey::RSA(_) => false,
@@ -644,6 +663,7 @@ impl SignKey {
             #[cfg(feature = "mldsa87")]
             SignKey::MLDSA87P384(_) => false,
 
+            #[cfg(feature = "ed25519")]
             SignKey::AgentEd25519(_) => true,
             #[cfg(feature = "rsa")]
             SignKey::AgentRSA(_) => true,
@@ -662,7 +682,9 @@ impl SignKey {
 impl core::fmt::Debug for SignKey {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let s = match self {
+            #[cfg(feature = "ed25519")]
             Self::Ed25519(_) => "Ed25519",
+            #[cfg(feature = "ed25519")]
             Self::AgentEd25519(_) => "AgentEd25519",
             #[cfg(feature = "rsa")]
             Self::RSA(_) => "RSA",
@@ -696,6 +718,7 @@ impl sshwire::SSHEncode for SignKey {
     // An arbitrary encoding, similar to
     fn enc(&self, s: &mut dyn sshwire::SSHSink) -> sshwire::WireResult<()> {
         match self {
+            #[cfg(feature = "ed25519")]
             SignKey::Ed25519(k) => {
                 SSH_NAME_ED25519.enc(s)?;
                 BinString(&k.to_bytes()).enc(s)?;
@@ -752,6 +775,7 @@ impl<'de> SSHDecode<'de> for SignKey {
     {
         let t = <&str>::dec(s)?;
         Ok(match t {
+            #[cfg(feature = "ed25519")]
             SSH_NAME_ED25519 => {
                 let k = BinString::dec(s)?;
                 let k = k.0.try_into().map_err(|_| WireError::BadKey)?;

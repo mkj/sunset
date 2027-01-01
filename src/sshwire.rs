@@ -799,6 +799,7 @@ impl SSHWireDigestUpdate for sha2::Sha512 {
     }
 }
 
+#[cfg(feature = "ed25519")]
 impl SSHWireDigestUpdate for ed25519_dalek::StreamVerifier {
     fn digest_update(&mut self, data: &[u8]) {
         self.update(data)

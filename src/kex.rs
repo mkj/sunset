@@ -42,7 +42,9 @@ pub type SessId = heapless::Vec<u8, MAX_SESSID>;
 const fixed_options_kex: &[&str] = &[
     #[cfg(feature = "mlkem")]
     SSH_NAME_MLKEM_X25519,
+    #[cfg(feature = "curve25519")]
     SSH_NAME_CURVE25519,
+    #[cfg(feature = "curve25519")]
     SSH_NAME_CURVE25519_LIBSSH,
 ];
 
@@ -56,6 +58,7 @@ const marker_only_kexs: &[&str] = &[
 ];
 
 const fixed_options_hostsig: &[&str] = &[
+    #[cfg(feature = "ed25519")]
     SSH_NAME_ED25519,
     #[cfg(feature = "ecdsa256")]
     SSH_NAME_ECDSA256,
@@ -72,6 +75,10 @@ const fixed_options_hostsig: &[&str] = &[
 const fixed_options_cipher: &[&str] = &[SSH_NAME_CHAPOLY, SSH_NAME_AES256_CTR];
 const fixed_options_mac: &[&str] = &[SSH_NAME_HMAC_SHA256];
 const fixed_options_comp: &[&str] = &[SSH_NAME_NONE];
+
+const _: () =
+    assert!(!fixed_options_hostsig.is_empty(), "No signature features selected");
+const _: () = assert!(!fixed_options_kex.is_empty(), "No kex features selected");
 
 #[derive(Debug)]
 pub(crate) struct AlgoConfig {
@@ -740,6 +747,7 @@ impl Kex<Server> {
         const SERVER_SIG_ALGS: &[&str] = &[
             #[cfg(feature = "rsa")]
             SSH_NAME_RSA_SHA256,
+            #[cfg(feature = "ed25519")]
             SSH_NAME_ED25519,
             #[cfg(feature = "mldsa")]
             SSH_NAME_MLDSA44_ED25519,
@@ -759,6 +767,7 @@ impl Kex<Server> {
 
 #[derive(Debug, ZeroizeOnDrop)]
 pub(crate) enum SharedSecret {
+    #[cfg(feature = "curve25519")]
     KexCurve25519(KexCurve25519),
     #[cfg(feature = "mlkem")]
     KexMlkemX25519(KexMlkemX25519),
@@ -767,6 +776,7 @@ pub(crate) enum SharedSecret {
 impl fmt::Display for SharedSecret {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = match self {
+            #[cfg(feature = "curve25519")]
             Self::KexCurve25519(_) => SSH_NAME_CURVE25519,
             #[cfg(feature = "mlkem")]
             Self::KexMlkemX25519(_) => SSH_NAME_MLKEM_X25519,
@@ -778,6 +788,7 @@ impl fmt::Display for SharedSecret {
 impl SharedSecret {
     pub fn from_name(name: &'static str) -> Result<Self> {
         match name {
+            #[cfg(feature = "curve25519")]
             SSH_NAME_CURVE25519 | SSH_NAME_CURVE25519_LIBSSH => {
                 Ok(SharedSecret::KexCurve25519(KexCurve25519::new()?))
             }
@@ -793,6 +804,7 @@ impl SharedSecret {
         #[cfg(feature = "mlkem")]
         let mlkem_bytes;
         let q_c = match self {
+            #[cfg(feature = "curve25519")]
             Self::KexCurve25519(k) => k.pubkey(),
             #[cfg(feature = "mlkem")]
             Self::KexMlkemX25519(k) => {
@@ -814,6 +826,7 @@ impl SharedSecret {
         kex_hash.hash_hostkey(&p.k_s.0)?;
         // consumes the sharedsecret private key in algos
         let kex_out = match &mut algos.kex {
+            #[cfg(feature = "curve25519")]
             SharedSecret::KexCurve25519(k) => k.secret(p.q_s.0, kex_hash, true),
             #[cfg(feature = "mlkem")]
             SharedSecret::KexMlkemX25519(k) => {
@@ -858,6 +871,7 @@ impl SharedSecret {
         #[cfg(feature = "mlkem")]
         let mlkem_bytes;
         let (kex_out, pubkey) = match &mut algos.kex {
+            #[cfg(feature = "curve25519")]
             SharedSecret::KexCurve25519(k) => {
                 (k.secret(p.q_c.0, kex_hash, false)?, k.pubkey())
             }
@@ -996,6 +1010,7 @@ impl KexOutput {
     }
 }
 
+#[cfg(any(feature = "curve25519", feature = "mlkem"))]
 #[derive(ZeroizeOnDrop)]
 pub(crate) struct KexCurve25519 {
     // Initialised in `new()`, cleared after deriving the secret
@@ -1004,6 +1019,7 @@ pub(crate) struct KexCurve25519 {
     pubkey: [u8; 32],
 }
 
+#[cfg(any(feature = "curve25519", feature = "mlkem"))]
 impl core::fmt::Debug for KexCurve25519 {
     fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
         f.debug_struct("KexCurve25519")
@@ -1013,6 +1029,7 @@ impl core::fmt::Debug for KexCurve25519 {
     }
 }
 
+#[cfg(any(feature = "curve25519", feature = "mlkem"))]
 impl KexCurve25519 {
     fn new() -> Result<Self> {
         let ours =
@@ -1032,6 +1049,7 @@ impl KexCurve25519 {
         Ok(self.ours.take().trap()?.diffie_hellman(&theirs))
     }
 
+    #[cfg(feature = "curve25519")]
     fn secret(
         &mut self,
         theirs: &[u8],
@@ -1337,6 +1355,7 @@ mod tests {
         assert!(matches!(ts.next(), Some(Packet::KexInit(_))));
     }
 
+    #[cfg(feature = "ed25519")]
     #[test]
     fn test_each_kex() {
         for name in fixed_options_kex {
