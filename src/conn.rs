@@ -109,8 +109,12 @@ impl DispatchEvent {
         }
     }
 
-    pub(crate) fn is_event(&self) -> bool {
-        matches!(self, Self::CliEvent(_) | Self::ServEvent(_))
+    pub(crate) fn holds_payload(&self) -> bool {
+        match self {
+            Self::None | Self::Data(_) | Self::KexDone | Self::Progressed => false,
+            Self::CliEvent(x) => x.holds_payload(),
+            Self::ServEvent(x) => x.holds_payload(),
+        }
     }
 }
 
