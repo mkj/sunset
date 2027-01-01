@@ -277,6 +277,21 @@ impl CliEventId {
             | Self::AgentSign => true,
         }
     }
+
+    pub(crate) fn holds_payload(&self) -> bool {
+        match self {
+            Self::Authenticated | Self::Defunct => false,
+            Self::SessionOpened(_)
+            | Self::SessionExit
+            | Self::Banner
+            | Self::Disconnected
+            | Self::Hostkey
+            | Self::Username
+            | Self::Password
+            | Self::Pubkey
+            | Self::AgentSign => true,
+        }
+    }
 }
 
 /// Server events.
@@ -1077,7 +1092,7 @@ impl ServEventId {
                 Ok(ServEvent::FirstAuth(ServFirstAuth::new(runner)))
             }
             Self::Authenticated => {
-                // Emitted by the Runner, not from a packet.
+                // Emitted by `resume_servauth()`, not from a packet.
                 Ok(ServEvent::Authenticated)
             }
             Self::OpenSession { num } => {
@@ -1125,6 +1140,24 @@ impl ServEventId {
             | Self::SessionWinChange { .. }
             | Self::Disconnected => false,
             Self::Hostkeys
+            | Self::FirstAuth
+            | Self::PasswordAuth
+            | Self::PubkeyAuth { .. }
+            | Self::OpenSession { .. }
+            | Self::SessionShell { .. }
+            | Self::SessionExec { .. }
+            | Self::SessionSubsystem { .. }
+            | Self::Environment { .. }
+            | Self::SessionPty { .. } => true,
+        }
+    }
+
+    pub(crate) fn holds_payload(&self) -> bool {
+        match self {
+            Self::Defunct | Self::Authenticated => false,
+            Self::SessionWinChange { .. }
+            | Self::Disconnected
+            | Self::Hostkeys
             | Self::FirstAuth
             | Self::PasswordAuth
             | Self::PubkeyAuth { .. }

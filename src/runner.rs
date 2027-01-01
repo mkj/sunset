@@ -331,9 +331,7 @@ impl<'a, CS: CliServ> Runner<'a, CS> {
         }
 
         // Previous event payload is complete
-        if prev.is_event() {
-            self.traf_in.done_payload();
-        }
+        self.done_event_payload(prev);
 
         // Try moving packets from the deferred queue to the
         // normal output. Can't happen during kex since non-kex
@@ -871,6 +869,12 @@ impl<'a, CS: CliServ> Runner<'a, CS> {
         }
     }
 
+    fn done_event_payload(&mut self, ev: DispatchEvent) {
+        if ev.holds_payload() {
+            self.traf_in.done_payload()
+        }
+    }
+
     fn check_resume_inner(&self, expect: &DispatchEvent, compare: &DispatchEvent) {
         match (expect, compare) {
             (DispatchEvent::CliEvent(e), DispatchEvent::CliEvent(c)) => {
@@ -900,7 +904,7 @@ impl<'a, CS: CliServ> Runner<'a, CS> {
     fn resume(&mut self, expect: &DispatchEvent) {
         let prev_event = self.resume_event.take();
         self.check_resume_inner(expect, &prev_event);
-        self.traf_in.done_payload();
+        self.done_event_payload(prev_event);
     }
 
     /// Complete an event without checking that it matches.
@@ -908,8 +912,7 @@ impl<'a, CS: CliServ> Runner<'a, CS> {
     /// Checks are performed separately.
     fn resume_nocheck(&mut self) {
         let prev_event = self.resume_event.take();
-        debug_assert!(prev_event.is_event());
-        self.traf_in.done_payload();
+        self.done_event_payload(prev_event);
     }
 
     fn check_resume(&self, expect: &DispatchEvent) {
