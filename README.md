@@ -35,7 +35,7 @@ Working:
 - Client and server
 - Shell or command connection
 - Password and public key authentication
-- ed25519, ecdsa256, and rsa signatures (rsa requires alloc)
+- ed25519, nistp384, nistp256, mldsa44-ed25519, mldsa87-p384, and rsa signatures (rsa requires alloc)
 - curve25519 and hybrid mlkem key exchange
 - chacha20-poly1305 and aes256-ctr
 - `~.` client escape sequences
