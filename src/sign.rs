@@ -34,11 +34,11 @@ use crate::packets::ECDSAPubKey;
 #[cfg(feature = "_ecdsa")]
 use ecdsa::elliptic_curve::Generate as _;
 
-#[cfg(feature = "mldsa")]
+#[cfg(feature = "mldsa44")]
 use crate::mldsa::MLDSA44Ed25519Key;
 #[cfg(feature = "mldsa87")]
 use crate::mldsa::MLDSA87P384Key;
-#[cfg(feature = "mldsa")]
+#[cfg(feature = "mldsa44")]
 use packets::MLDSA44Ed25519PubKey;
 #[cfg(feature = "mldsa87")]
 use packets::MLDSA87P384PubKey;
@@ -58,7 +58,7 @@ pub enum SigType {
     ECDSA256,
     #[cfg(feature = "ecdsa384")]
     ECDSA384,
-    #[cfg(feature = "mldsa")]
+    #[cfg(feature = "mldsa44")]
     MLDSA44Ed25519,
     #[cfg(feature = "mldsa87")]
     MLDSA87P384,
@@ -76,7 +76,7 @@ impl SigType {
             SSH_NAME_ECDSA256 => Ok(SigType::ECDSA256),
             #[cfg(feature = "ecdsa384")]
             SSH_NAME_ECDSA384 => Ok(SigType::ECDSA384),
-            #[cfg(feature = "mldsa")]
+            #[cfg(feature = "mldsa44")]
             SSH_NAME_MLDSA44_ED25519 => Ok(SigType::MLDSA44Ed25519),
             #[cfg(feature = "mldsa87")]
             SSH_NAME_MLDSA87_P384 => Ok(SigType::MLDSA87P384),
@@ -95,7 +95,7 @@ impl SigType {
             SigType::ECDSA256 => SSH_NAME_ECDSA256,
             #[cfg(feature = "ecdsa384")]
             SigType::ECDSA384 => SSH_NAME_ECDSA384,
-            #[cfg(feature = "mldsa")]
+            #[cfg(feature = "mldsa44")]
             SigType::MLDSA44Ed25519 => SSH_NAME_MLDSA44_ED25519,
             #[cfg(feature = "mldsa87")]
             SigType::MLDSA87P384 => SSH_NAME_MLDSA87_P384,
@@ -109,7 +109,7 @@ impl SigType {
             Signature::Ed25519(e) => e.sig.0,
             #[cfg(feature = "rsa")]
             Signature::RSA(e) => e.sig.0,
-            #[cfg(feature = "mldsa")]
+            #[cfg(feature = "mldsa44")]
             Signature::MLDSA44Ed25519(e) => e.sig.0,
             #[cfg(feature = "mldsa87")]
             Signature::MLDSA87P384(e) => e.sig.0,
@@ -166,7 +166,7 @@ impl SigType {
                 Signature::ECDSA384(s),
             ) => ecsig::verify_ecdsa(key, msg, &s.0),
 
-            #[cfg(feature = "mldsa")]
+            #[cfg(feature = "mldsa44")]
             (
                 SigType::MLDSA44Ed25519,
                 PubKey::MLDSA44Ed25519(k),
@@ -252,7 +252,7 @@ pub enum OwnedSig {
     ECDSA256 { r: [u8; 32], s: [u8; 32] },
     #[cfg(feature = "ecdsa384")]
     ECDSA384 { r: [u8; 48], s: [u8; 48] },
-    #[cfg(feature = "mldsa")]
+    #[cfg(feature = "mldsa44")]
     MLDSA44Ed25519([u8; MLDSA44Ed25519Key::SIG_LEN]),
     #[cfg(feature = "mldsa87")]
     MLDSA87P384(heapless::Vec<u8, { MLDSA87P384Key::MAX_SIG_LEN }>),
@@ -302,7 +302,7 @@ impl TryFrom<Signature<'_>> for OwnedSig {
                 })?;
                 Ok(OwnedSig::ECDSA384 { r, s })
             }
-            #[cfg(feature = "mldsa")]
+            #[cfg(feature = "mldsa44")]
             Signature::MLDSA44Ed25519(s) => {
                 let s = s.sig.0.try_into().map_err(|_| Error::BadSig)?;
                 Ok(OwnedSig::MLDSA44Ed25519(s))
@@ -331,7 +331,7 @@ pub enum KeyType {
     ECDSA256,
     #[cfg(feature = "ecdsa384")]
     ECDSA384,
-    #[cfg(feature = "mldsa")]
+    #[cfg(feature = "mldsa44")]
     MLDSA44Ed25519,
     #[cfg(feature = "mldsa87")]
     MLDSA87P384,
@@ -374,11 +374,11 @@ pub enum SignKey {
     #[zeroize(skip)]
     AgentECDSA384(ecdsa::VerifyingKey<p384::NistP384>),
 
-    #[cfg(feature = "mldsa")]
+    #[cfg(feature = "mldsa44")]
     MLDSA44Ed25519(MLDSA44Ed25519Key),
 
     /// Composite public key.
-    #[cfg(feature = "mldsa")]
+    #[cfg(feature = "mldsa44")]
     #[zeroize(skip)]
     AgentMLDSA44Ed25519([u8; MLDSA44Ed25519Key::PUBKEY_LEN]),
 
@@ -432,7 +432,7 @@ impl SignKey {
                     p384::SecretKey::generate_from_rng(&mut crate::random::rng());
                 Ok(Self::ECDSA384(k.into()))
             }
-            #[cfg(feature = "mldsa")]
+            #[cfg(feature = "mldsa44")]
             KeyType::MLDSA44Ed25519 => {
                 if bits.is_some() {
                     return Err(Error::msg("Bad key size"));
@@ -480,14 +480,14 @@ impl SignKey {
             #[cfg(feature = "ecdsa384")]
             SignKey::AgentECDSA384(pk) => PubKey::ECDSA384(ECDSAPubKey { key: *pk }),
 
-            #[cfg(feature = "mldsa")]
+            #[cfg(feature = "mldsa44")]
             SignKey::MLDSA44Ed25519(k) => {
                 PubKey::MLDSA44Ed25519(MLDSA44Ed25519PubKey {
                     key: BinString(k.pubkey()),
                 })
             }
 
-            #[cfg(feature = "mldsa")]
+            #[cfg(feature = "mldsa44")]
             SignKey::AgentMLDSA44Ed25519(pk) => {
                 PubKey::MLDSA44Ed25519(MLDSA44Ed25519PubKey { key: BinString(pk) })
             }
@@ -527,7 +527,7 @@ impl SignKey {
             PubKey::ECDSA256(k) => Ok(Self::AgentECDSA256(k.key)),
             #[cfg(feature = "ecdsa384")]
             PubKey::ECDSA384(k) => Ok(Self::AgentECDSA384(k.key)),
-            #[cfg(feature = "mldsa")]
+            #[cfg(feature = "mldsa44")]
             PubKey::MLDSA44Ed25519(k) => Ok(Self::AgentMLDSA44Ed25519(
                 k.key.0.try_into().map_err(|_| Error::BadKey)?,
             )),
@@ -560,7 +560,7 @@ impl SignKey {
             SignKey::ECDSA384(_) | SignKey::AgentECDSA384(_) => {
                 matches!(sig_type, SigType::ECDSA384)
             }
-            #[cfg(feature = "mldsa")]
+            #[cfg(feature = "mldsa44")]
             SignKey::MLDSA44Ed25519(_) | SignKey::AgentMLDSA44Ed25519(_) => {
                 matches!(sig_type, SigType::MLDSA44Ed25519)
             }
@@ -616,7 +616,7 @@ impl SignKey {
                 OwnedSig::ECDSA384 { r: r.into(), s: s.into() }
             }
 
-            #[cfg(feature = "mldsa")]
+            #[cfg(feature = "mldsa44")]
             SignKey::MLDSA44Ed25519(k) => OwnedSig::MLDSA44Ed25519(k.sign(msg)?),
             #[cfg(feature = "mldsa87")]
             SignKey::MLDSA87P384(k) => OwnedSig::MLDSA87P384(k.sign(msg)?),
@@ -630,7 +630,7 @@ impl SignKey {
             SignKey::AgentECDSA256(_) => unreachable!(),
             #[cfg(feature = "ecdsa384")]
             SignKey::AgentECDSA384(_) => unreachable!(),
-            #[cfg(feature = "mldsa")]
+            #[cfg(feature = "mldsa44")]
             SignKey::AgentMLDSA44Ed25519(_) => unreachable!(),
             #[cfg(feature = "mldsa87")]
             SignKey::AgentMLDSA87P384(_) => unreachable!(),
@@ -658,7 +658,7 @@ impl SignKey {
             SignKey::ECDSA256(_) => false,
             #[cfg(feature = "ecdsa384")]
             SignKey::ECDSA384(_) => false,
-            #[cfg(feature = "mldsa")]
+            #[cfg(feature = "mldsa44")]
             SignKey::MLDSA44Ed25519(_) => false,
             #[cfg(feature = "mldsa87")]
             SignKey::MLDSA87P384(_) => false,
@@ -671,7 +671,7 @@ impl SignKey {
             SignKey::AgentECDSA256(_) => true,
             #[cfg(feature = "ecdsa384")]
             SignKey::AgentECDSA384(_) => true,
-            #[cfg(feature = "mldsa")]
+            #[cfg(feature = "mldsa44")]
             SignKey::AgentMLDSA44Ed25519(_) => true,
             #[cfg(feature = "mldsa87")]
             SignKey::AgentMLDSA87P384(_) => true,
@@ -698,9 +698,9 @@ impl core::fmt::Debug for SignKey {
             Self::ECDSA384(_) => "ECDSA384",
             #[cfg(feature = "ecdsa384")]
             Self::AgentECDSA384(_) => "AgentECDSA384",
-            #[cfg(feature = "mldsa")]
+            #[cfg(feature = "mldsa44")]
             Self::MLDSA44Ed25519(_) => "MLDSA44Ed25519",
-            #[cfg(feature = "mldsa")]
+            #[cfg(feature = "mldsa44")]
             Self::AgentMLDSA44Ed25519(_) => "AgentMLDSA44Ed25519",
             #[cfg(feature = "mldsa87")]
             Self::MLDSA87P384(_) => "MLDSA87P384",
@@ -746,7 +746,7 @@ impl sshwire::SSHEncode for SignKey {
                 SSH_NAME_ECDSA384.enc(s)?;
                 sshwire::BinString(&k.to_bytes()).enc(s)?;
             }
-            #[cfg(feature = "mldsa")]
+            #[cfg(feature = "mldsa44")]
             SignKey::MLDSA44Ed25519(k) => {
                 SSH_NAME_MLDSA44_ED25519.enc(s)?;
                 BinString(k.seeds().as_ref()).enc(s)?;
@@ -811,7 +811,7 @@ impl<'de> SSHDecode<'de> for SignKey {
                         .into(),
                 )
             }
-            #[cfg(feature = "mldsa")]
+            #[cfg(feature = "mldsa44")]
             SSH_NAME_MLDSA44_ED25519 => {
                 let k = BinString::dec(s)?;
                 let k = k.0.try_into().map_err(|_| WireError::BadKey)?;
@@ -855,7 +855,7 @@ impl TryFrom<ssh_key::PrivateKey> for SignKey {
                 Ok(SignKey::RSA(k.try_into().map_err(|_| Error::BadKey)?))
             }
 
-            #[cfg(feature = "mldsa")]
+            #[cfg(feature = "mldsa44")]
             ssh_key::private::KeypairData::MlDsa44Ed25519(k) => {
                 let seeds = zeroize::Zeroizing::new(k.private.to_bytes());
                 Ok(SignKey::MLDSA44Ed25519(MLDSA44Ed25519Key::from_seeds(&seeds)))
@@ -890,7 +890,7 @@ pub mod tests {
             KeyType::ECDSA256,
             #[cfg(feature = "ecdsa384")]
             KeyType::ECDSA384,
-            #[cfg(feature = "mldsa")]
+            #[cfg(feature = "mldsa44")]
             KeyType::MLDSA44Ed25519,
             #[cfg(feature = "mldsa87")]
             KeyType::MLDSA87P384,
@@ -925,7 +925,7 @@ pub mod tests {
             (KeyType::ECDSA256, None, SigType::ECDSA256),
             #[cfg(feature = "ecdsa384")]
             (KeyType::ECDSA384, None, SigType::ECDSA384),
-            #[cfg(feature = "mldsa")]
+            #[cfg(feature = "mldsa44")]
             (KeyType::MLDSA44Ed25519, None, SigType::MLDSA44Ed25519),
             #[cfg(feature = "mldsa87")]
             (KeyType::MLDSA87P384, None, SigType::MLDSA87P384),

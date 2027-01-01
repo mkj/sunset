@@ -117,9 +117,9 @@ ecdsa256 = ["_ecdsa", "dep:p256", "ssh-key?/p256"]
 # ecdsa-sha2-nistp384
 ecdsa384 = ["_ecdsa", "dep:p384", "ssh-key?/p384"]
 # ssh-mldsa44-ed25519
-mldsa = ["dep:ml-dsa", "ssh-key?/mldsa44-ed25519", "dep:ed25519-dalek"]
+mldsa44 = ["_mldsa", "ssh-key?/mldsa44-ed25519", "dep:ed25519-dalek"]
 # ssh-mldsa87-p384
-mldsa87 = ["mldsa", "dep:p384", "ssh-key?/mldsa87-p384"]
+mldsa87 = ["_mldsa", "dep:p384", "ssh-key?/mldsa87-p384"]
 
 # allows conversion to/from OpenSSH key formats
 openssh-key = ["ssh-key", "ssh-key/sha2"]
@@ -134,6 +134,7 @@ larger = []
 
 # Implementation detail
 _ecdsa = ["dep:ecdsa", "ssh-key?/ecdsa"]
+_mldsa = ["dep:ml-dsa"]
 
 [dev-dependencies]
 anyhow = { version = "1.0" }

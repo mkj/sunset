@@ -66,7 +66,7 @@ const fixed_options_hostsig: &[&str] = &[
     SSH_NAME_ECDSA384,
     #[cfg(feature = "rsa")]
     SSH_NAME_RSA_SHA256,
-    #[cfg(feature = "mldsa")]
+    #[cfg(feature = "mldsa44")]
     SSH_NAME_MLDSA44_ED25519,
     #[cfg(feature = "mldsa87")]
     SSH_NAME_MLDSA87_P384,
@@ -749,7 +749,7 @@ impl Kex<Server> {
             SSH_NAME_RSA_SHA256,
             #[cfg(feature = "ed25519")]
             SSH_NAME_ED25519,
-            #[cfg(feature = "mldsa")]
+            #[cfg(feature = "mldsa44")]
             SSH_NAME_MLDSA44_ED25519,
             #[cfg(feature = "mldsa87")]
             SSH_NAME_MLDSA87_P384,

@@ -9,10 +9,14 @@ use {
 };
 
 use digest::Digest;
-use ed25519_dalek as dalek;
-use ed25519_dalek::{Signer as _, Verifier as _};
-use ml_dsa::{EncodedSignature, EncodedVerifyingKey, MlDsa44};
+use ml_dsa::{
+    EncodedSignature, EncodedVerifyingKey,
+    signature::{Signer as _, Verifier as _},
+};
 use zeroize::{ZeroizeOnDrop, Zeroizing};
+
+#[cfg(feature = "mldsa44")]
+use {ed25519_dalek as dalek, ml_dsa::MlDsa44};
 
 #[cfg(feature = "mldsa87")]
 use {
@@ -42,6 +46,7 @@ fn message<const N: usize>(label: &[u8], msg: &dyn SSHEncode) -> Result<[u8; N]>
     Ok(m)
 }
 
+#[cfg(feature = "mldsa44")]
 /// `ssh-mldsa44-ed25519` private key.
 #[derive(Clone, PartialEq, Eq, ZeroizeOnDrop)]
 pub struct MLDSA44Ed25519Key {
@@ -51,6 +56,7 @@ pub struct MLDSA44Ed25519Key {
     pubkey: [u8; MLDSA44Ed25519Key::PUBKEY_LEN],
 }
 
+#[cfg(feature = "mldsa44")]
 impl MLDSA44Ed25519Key {
     const LABEL: &[u8; 30] = b"COMPSIG-MLDSA44-Ed25519-SHA512";
 

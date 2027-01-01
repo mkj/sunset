@@ -345,7 +345,7 @@ pub enum PubKey<'a> {
     #[sshwire(variant = SSH_NAME_ECDSA384)]
     ECDSA384(ECDSAPubKey<NistP384>),
 
-    #[cfg(feature = "mldsa")]
+    #[cfg(feature = "mldsa44")]
     #[sshwire(variant = SSH_NAME_MLDSA44_ED25519)]
     MLDSA44Ed25519(MLDSA44Ed25519PubKey<'a>),
 
@@ -369,7 +369,7 @@ impl PubKey<'_> {
             PubKey::ECDSA256(_) => Ok(SSH_NAME_ECDSA256),
             #[cfg(feature = "ecdsa384")]
             PubKey::ECDSA384(_) => Ok(SSH_NAME_ECDSA384),
-            #[cfg(feature = "mldsa")]
+            #[cfg(feature = "mldsa44")]
             PubKey::MLDSA44Ed25519(_) => Ok(SSH_NAME_MLDSA44_ED25519),
             #[cfg(feature = "mldsa87")]
             PubKey::MLDSA87P384(_) => Ok(SSH_NAME_MLDSA87_P384),
@@ -418,7 +418,7 @@ impl TryFrom<&PubKey<'_>> for ssh_key::PublicKey {
                 Ok(k.into())
             }
 
-            #[cfg(feature = "mldsa")]
+            #[cfg(feature = "mldsa44")]
             PubKey::MLDSA44Ed25519(k) => {
                 let k = ssh_key::public::MlDsa44Ed25519PublicKey::new(k.key.0)
                     .map_err(|_| Error::BadKey)?;
@@ -451,13 +451,13 @@ pub struct Ed25519PubKey {
 }
 
 /// Composite public key (ML-DSA-44 key || Ed25519 key).
-#[cfg(feature = "mldsa")]
+#[cfg(feature = "mldsa44")]
 #[derive(Debug, Clone, PartialEq, SSHEncode)]
 pub struct MLDSA44Ed25519PubKey<'a> {
     pub key: BinString<'a>,
 }
 
-#[cfg(feature = "mldsa")]
+#[cfg(feature = "mldsa44")]
 impl<'de: 'a, 'a> SSHDecode<'de> for MLDSA44Ed25519PubKey<'a> {
     fn dec<S>(s: &mut S) -> WireResult<Self>
     where
@@ -472,7 +472,7 @@ impl<'de: 'a, 'a> SSHDecode<'de> for MLDSA44Ed25519PubKey<'a> {
     }
 }
 
-#[cfg(all(feature = "arbitrary", feature = "mldsa"))]
+#[cfg(all(feature = "arbitrary", feature = "mldsa44"))]
 impl<'a> Arbitrary<'a> for MLDSA44Ed25519PubKey<'a> {
     fn arbitrary(u: &mut arbitrary::Unstructured<'a>) -> arbitrary::Result<Self> {
         Ok(Self { key: BinString(u.bytes(mldsa::MLDSA44Ed25519Key::PUBKEY_LEN)?) })
@@ -646,7 +646,7 @@ pub enum Signature<'a> {
     #[sshwire(variant = SSH_NAME_ECDSA384)]
     ECDSA384(Blob<ECDSASig<'a>>),
 
-    #[cfg(feature = "mldsa")]
+    #[cfg(feature = "mldsa44")]
     #[sshwire(variant = SSH_NAME_MLDSA44_ED25519)]
     MLDSA44Ed25519(MLDSA44Ed25519Sig<'a>),
 
@@ -670,7 +670,7 @@ impl<'a> Signature<'a> {
             Signature::ECDSA256(_) => Ok(SSH_NAME_ECDSA256),
             #[cfg(feature = "ecdsa384")]
             Signature::ECDSA384(_) => Ok(SSH_NAME_ECDSA384),
-            #[cfg(feature = "mldsa")]
+            #[cfg(feature = "mldsa44")]
             Signature::MLDSA44Ed25519(_) => Ok(SSH_NAME_MLDSA44_ED25519),
             #[cfg(feature = "mldsa87")]
             Signature::MLDSA87P384(_) => Ok(SSH_NAME_MLDSA87_P384),
@@ -694,7 +694,7 @@ impl<'a> Signature<'a> {
             PubKey::ECDSA256(_) => Ok(SSH_NAME_ECDSA256),
             #[cfg(feature = "ecdsa384")]
             PubKey::ECDSA384(_) => Ok(SSH_NAME_ECDSA384),
-            #[cfg(feature = "mldsa")]
+            #[cfg(feature = "mldsa44")]
             PubKey::MLDSA44Ed25519(_) => Ok(SSH_NAME_MLDSA44_ED25519),
             #[cfg(feature = "mldsa87")]
             PubKey::MLDSA87P384(_) => Ok(SSH_NAME_MLDSA87_P384),
@@ -715,7 +715,7 @@ impl<'a> Signature<'a> {
             Signature::ECDSA256(_) => Ok(SigType::ECDSA256),
             #[cfg(feature = "ecdsa384")]
             Signature::ECDSA384(_) => Ok(SigType::ECDSA384),
-            #[cfg(feature = "mldsa")]
+            #[cfg(feature = "mldsa44")]
             Signature::MLDSA44Ed25519(_) => Ok(SigType::MLDSA44Ed25519),
             #[cfg(feature = "mldsa87")]
             Signature::MLDSA87P384(_) => Ok(SigType::MLDSA87P384),
@@ -748,7 +748,7 @@ impl<'a> From<&'a OwnedSig> for Signature<'a> {
                 r: sshwire::Mpint::new(r),
                 s: sshwire::Mpint::new(s),
             })),
-            #[cfg(feature = "mldsa")]
+            #[cfg(feature = "mldsa44")]
             OwnedSig::MLDSA44Ed25519(s) => {
                 Signature::MLDSA44Ed25519(MLDSA44Ed25519Sig { sig: BinString(s) })
             }
@@ -768,7 +768,7 @@ pub struct Ed25519Sig<'a> {
 }
 
 /// Composite signature (ML-DSA-44 signature || Ed25519 signature).
-#[cfg(feature = "mldsa")]
+#[cfg(feature = "mldsa44")]
 #[derive(Debug, SSHEncode, SSHDecode, Clone)]
 #[cfg_attr(feature = "arbitrary", derive(Arbitrary))]
 pub struct MLDSA44Ed25519Sig<'a> {

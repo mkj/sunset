@@ -21,7 +21,7 @@ cfg_select! {
     feature = "_ecdsa" => {},
     feature = "ed25519" => {},
     feature = "rsa" => {},
-    feature = "mldsa" => {},
+    feature = "mldsa44" => {},
     feature = "mldsa87" => {},
     _ => {compile_error!("No signature features selected");},
 }
@@ -49,7 +49,7 @@ mod ecsig;
 mod encrypt;
 mod ident;
 mod kex;
-#[cfg(feature = "mldsa")]
+#[cfg(feature = "_mldsa")]
 mod mldsa;
 mod random;
 mod sign;
