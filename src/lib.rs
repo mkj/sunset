@@ -18,18 +18,22 @@
 extern crate alloc;
 
 cfg_select! {
-    feature = "_ecdsa" => {},
-    feature = "ed25519" => {},
-    feature = "rsa" => {},
-    feature = "mldsa44" => {},
-    feature = "mldsa87" => {},
-    _ => {compile_error!("No signature features selected");},
+    feature = "_ecdsa" => {}
+    feature = "ed25519" => {}
+    feature = "rsa" => {}
+    feature = "mldsa44" => {}
+    feature = "mldsa87" => {}
+    _ => {
+        compile_error!("No signature features selected");
+    }
 }
 
 cfg_select! {
-    feature = "mlkem" => {},
-    feature = "curve25519" => {},
-    _ => {compile_error!("No KEX features selected");},
+    feature = "mlkem" => {}
+    feature = "curve25519" => {}
+    _ => {
+        compile_error!("No KEX features selected");
+    }
 }
 
 pub mod config;
