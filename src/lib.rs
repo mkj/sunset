@@ -51,6 +51,7 @@ mod conn;
 #[cfg(feature = "_ecdsa")]
 mod ecsig;
 mod encrypt;
+mod forward;
 mod ident;
 mod kex;
 #[cfg(feature = "_mldsa")]
